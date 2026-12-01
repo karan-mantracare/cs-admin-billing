@@ -1,5 +1,57 @@
 export const CHANGELOG_DATA = [
   {
+    id: 'cl-client-report-logs-and-feedback-columns-20261201',
+    date: '2026-12-01',
+    formattedDate: 'Dec 1, 2026',
+    page: 'Client Report',
+    subPage: 'Activity Logs & Feedback Columns',
+    summary: 'Added Logs column with full audit-trail modal and Feedback count column with filtered new-tab navigation',
+    details: 'Added a LOGS column after Health Score in Client Report with a View icon opening the Activity & Change Logs modal (OrderLogsModal) showing who changed what and when across Orders, Health Score, Invoice Schedules, Invoices Raised/Uploaded, Payments Received/Updated, and Feedback Added. Also added a FEEDBACK column displaying submitted feedback counts hyperlinked to open the CS Feedback table in a new tab pre-filtered to that client and division.',
+    plainLanguage: 'Added a Logs column in Client Report to inspect who changed what and when (including schedules, invoices, payments, health score, and feedback), plus a Feedback count column that opens filtered feedback in a new tab.',
+    highlights: [
+      'Activity & Change Logs Modal: Chronological timeline with actor, timestamp, Old → New field diffs, category filters, and search',
+      'Full Lifecycle Recording: Tracks Order Created/Updated, Health Score Changed, Invoice Schedule Created, Invoice Uploaded/Updated, Payment Received/Updated, and Feedback Added',
+      'Feedback Count Column: Live count of received feedback per client & division, hyperlinked to /cs/feedback in a new tab with URL query filtering'
+    ],
+    path: '/expense-tracker',
+    linkText: 'Client Report'
+  },
+  {
+    id: 'cl-contracts-currency-bank-plan-start-remarks-20261201',
+    date: '2026-12-01',
+    formattedDate: 'Dec 1, 2026',
+    page: 'Corporate / Division',
+    subPage: 'Division Contract / Currency Filtering, Plan Start Date & Invoice Remarks',
+    summary: 'Filtered Bill From & Bank by currency, renamed Billing Start Date, added required Plan Start Date, and updated Invoice Remarks',
+    details: 'Restricted Bill From and Receiving Bank Name dropdowns in ContractModal and ContractConnectModal to show only entities and banks that support the selected Contract Currency. Renamed Billing Date to Billing Start Date, added a mandatory Plan Start Date field that automatically updates the Order Plan Start Date when the Division Contract is selected, and renamed Remarks to Invoice Remarks.',
+    plainLanguage: 'Filtered Bill From and Receiving Bank options by supported Contract Currency, renamed Billing Start Date, added required Plan Start Date (auto-synced to Orders), and renamed Remarks to Invoice Remarks.',
+    highlights: [
+      'Currency-Aware Filtering: Only compatible Bill From companies and Receiving Banks appear for the chosen Contract Currency',
+      'Required Plan Start Date: Mandatory date field on Division Contracts that automatically updates Plan Start Date on linked Orders',
+      'Invoice Remarks Integration: Renamed to Invoice Remarks and surfaced in Billing Details, Copy Message, and Dummy Invoice Description'
+    ],
+    path: '/corporate/division/edit/1',
+    linkText: 'Division Contracts'
+  },
+  {
+    id: 'cl-ar-prefill-utr-notifications-tooltips-20261201',
+    date: '2026-12-01',
+    formattedDate: 'Dec 1, 2026',
+    page: 'Accounts Receivable',
+    subPage: 'Schedule Remarks Prefill, UTR, Notification Controls & Layman Tooltips',
+    summary: 'Added Schedule Remarks prefill, UTR Number field, role-based Notification controls, and page-wide layman tooltips & Quick Guide',
+    details: 'Prefilled invoice schedule remarks as "Invoice Duration for {{Plan Start Date or Invoice By Date}} to {{End of Month}}" across Schedule Preview, Edit Scheduled Payment, and Dummy Invoice subtext. Added Enter UTR Number with tooltip in Add Payment. Collapsed Current Subscribed Recipients by default in Invoice Notifications, moved Add Participant to a 3-step modal (Role -> Corporate Users Dropdown -> Notification Type multi-select), added a collapsible Notification section in Edit Division, and added a Quick Guide plus non-clipping tooltips across all Accounts Receivable KPIs, tabs, columns, and modal fields.',
+    plainLanguage: 'Added automatic Invoice Duration remarks prefill, UTR Number input with tooltip, cleaner Notification recipient & role controls, and plain-English tooltips plus a Quick Guide across all of Accounts Receivable.',
+    highlights: [
+      'Smart Remarks Prefill: Auto-generates "Invoice Duration for <start> to <month-end>" for first and subsequent invoices, editable in Schedule Preview and Edit Scheduled Payment',
+      'UTR Number Tracking: Added Enter UTR Number input with explanatory tooltip in Add/Edit Payment',
+      'Streamlined Notifications: Always-collapsed Subscribed Recipients, 3-step Add Participant modal (Role -> Corporate Users -> All Invoice/Payment Notification), and Edit Division Notification preferences',
+      'Layman-Friendly Guide & Tooltips: Added ? Quick Guide banner and floating tooltips on every KPI card, table column, and modal input'
+    ],
+    path: '/client-payments',
+    linkText: 'Accounts Receivable'
+  },
+  {
     id: 'cl-ar-activity-whatsapp-feed-email-routes-20261123',
     date: '2026-11-23',
     formattedDate: 'Nov 23, 2026',

@@ -187,6 +187,21 @@ Admin-CS-Payment/
 
 ## 📋 Recent Highlights & Changelog
 
+### Dec 01, 2026: Client Report Logs & Feedback Columns, Currency-Filtered Contracts, Schedule Remarks Prefill, UTR & AR Tooltips
+- **Client Report (`ExpenseTracker.jsx`)**:
+  - Added a **LOGS** column after Health Score with a View icon opening the **Activity & Change Logs** modal (`OrderLogsModal.jsx` + `orderLogsService.js`) showing who changed what and when across Orders, Health Score, Invoice Schedules, Invoices Raised/Uploaded, Payments Received/Updated, and Feedback Added.
+  - Added a **FEEDBACK** column showing the count of received feedback submissions, hyperlinked to `/cs/feedback` in a new tab with automatic client/division filtering.
+- **Division Contracts (`ContractModal.jsx`, `ContractConnectModal.jsx`, `bankDetailsData.js`, `AddOrder.jsx`)**:
+  - Filtered **Bill From** and **Receiving Bank Name** dropdowns dynamically to show only options supporting the selected **Contract Currency**.
+  - Renamed **Billing Date** to **Billing Start Date**, added a required **Plan Start Date** field that auto-populates into Orders when the Division Contract is selected, and renamed **Remarks** to **Invoice Remarks**.
+- **Accounts Receivable (`ClientPayments.jsx`, `AddScheduleModal.jsx`, `EditPaymentModal.jsx`, `BillingMessageModal.jsx`)**:
+  - Prefilled scheduled invoice remarks as `Invoice Duration for {{Plan Start Date or Invoice By Date}} to {{End of Month}}` in Schedule Preview and Edit Scheduled Payment, and wired **Invoice Remarks** + scheduled remarks into Billing Details and Dummy Invoice Preview.
+  - Added **Enter UTR Number** with an explanatory tooltip below Change Currency in **Add Payment**.
+  - Added a **Quick Guide** panel and layman-friendly floating tooltips across all KPI cards, tabs, Billing & Payment Records columns, and modal fields.
+- **Notifications (`InvoiceNotificationModal.jsx`, `EditDivision.jsx`)**:
+  - Collapsed **Current Subscribed Recipients** by default and moved **Add Participant** to a button-triggered modal with **Role** (`CS`, `HR`, `Accounts`, `BD`) → **Corporate Users Dropdown** → **Notification Type** (`All Invoice Notification`, `All Payment Notification`).
+  - Added a collapsible **Notification** preferences section in **Edit Division** for role-based `Invoice` and `Payment` email alerts.
+
 ### Nov 21, 2026: Sensitive Cases Portal & CS Home Hotline / Session Intake
 - Added the **Sensitive Cases** hub under Corporate in the Admin Portal with two dedicated tabs: **Manager Referral** and **Critical cases**.
 - Implemented real-time case triage, division mapping, pagination (10-100), inline editable remarks, and a collapsible **Complete Form Details** modal.
