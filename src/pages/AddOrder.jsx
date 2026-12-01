@@ -43,6 +43,9 @@ const Tooltip = ({ text, align = 'center' }) => {
           borderRadius: '4px',
           fontSize: '0.65rem',
           fontWeight: '400',
+          lineHeight: '1.4',
+          textTransform: 'none',
+          letterSpacing: 'normal',
           whiteSpace: 'normal',
           width: 'max-content',
           maxWidth: '180px',
@@ -2108,7 +2111,10 @@ function AddOrder() {
                 />
               </div>
               <div>
-                <label style={{...labelStyle, textTransform: 'uppercase', fontSize: '0.75rem', letterSpacing: '0.04em'}}>MONETIZATION</label>
+                <label style={{...labelStyle, textTransform: 'uppercase', fontSize: '0.75rem', letterSpacing: '0.04em', display: 'flex', alignItems: 'center', gap: '0.35rem'}}>
+                  MONETIZATION
+                  <Tooltip text="Select options that you want the employee to see." align="left" />
+                </label>
                 <SearchableMultiSelect
                   options={MONETIZATION_OPTIONS}
                   value={formData.appConfig.monetization}
@@ -2118,7 +2124,10 @@ function AddOrder() {
               </div>
             </div>
             <div>
-              <label style={labelStyle}>Customized Tiles (only these will be visible to the user)</label>
+              <label style={{...labelStyle, display: 'flex', alignItems: 'center', gap: '0.35rem'}}>
+                Customized Tiles (only these will be visible to the user)
+                <Tooltip text="Select the tiles that will be visible to the user." align="right" />
+              </label>
               <SearchableMultiSelect
                 options={TILE_OPTIONS}
                 value={formData.appConfig.tiles}
@@ -2146,7 +2155,10 @@ function AddOrder() {
           
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '1rem', background: 'white', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
             <div>
-              <h4 style={{ margin: '0 0 0.25rem 0', color: '#334155', fontSize: '0.9rem' }}>Employee list restriction</h4>
+              <h4 style={{ margin: '0 0 0.25rem 0', color: '#334155', fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                Employee list restriction
+                <Tooltip text="Only the employees added in the Invite list can access the program." align="left" />
+              </h4>
               <p style={{ margin: 0, color: '#64748b', fontSize: '0.8rem' }}>Only employees present in the uploaded employee list can sign up.</p>
             </div>
             <ToggleSwitch checked={formData.access.employeeRestriction} onChange={() => handleAccessToggle('employeeRestriction')} />

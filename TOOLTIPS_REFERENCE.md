@@ -47,10 +47,13 @@ A complete reference of all tooltips implemented across **Add Order** and **Clie
 | Field | Tooltip |
 | :--- | :--- |
 | **TRACKERS** | Trackers allowed for this order. |
+| **MONETIZATION** | Select options that you want the employee to see. |
+| **Customized Tiles (only these will be visible to the user)** | Select the tiles that will be visible to the user. |
 
 ### Access & Security
 | Field | Tooltip |
 | :--- | :--- |
+| **Employee list restriction** | Only the employees added in the Invite list can access the program. |
 | **Auto invite** | Users signing up with a matching domain or invite list see an option to join the program. |
 | **Enforce OTP verification** | Require users to enter an OTP when logging into the dashboard. |
 | **Sign up verification** | Require OTP verification of email/phone when employees sign up with this order's code. |
