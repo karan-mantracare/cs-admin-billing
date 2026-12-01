@@ -157,7 +157,8 @@ function Dashboard() {
   const eventNameOptions = {
     webinar: ['Remote Work Wellness Webinar', 'Diversity & Inclusion Webinar'],
     seminar: ['Leadership Seminar 2026', 'Team Building Seminar'],
-    assessment: ['Q3 Performance Assessment', 'Annual Culture Assessment']
+    assessment: ['Q3 Performance Assessment', 'Annual Culture Assessment'],
+    cadence: ['Monthly CS Cadence', 'Quarterly Business Review (QBR)', 'Bi-Weekly CS Sync']
   };
 
   const [newActivity, setNewActivity] = useState({
@@ -441,6 +442,7 @@ function Dashboard() {
                     <option value="webinar">Webinar</option>
                     <option value="seminar">Seminar</option>
                     <option value="assessment">Assessment</option>
+                    <option value="cadence">Cadence</option>
                   </select>
                 </td>
                 <td style={{ padding: '0.75rem 0.5rem' }}>

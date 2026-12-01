@@ -8,7 +8,7 @@ import { logOrderActivity } from '../utils/orderLogsService';
 
 function ExpenseTracker() {
   const navigate = useNavigate();
-  const { expenses: allExpenses, resetExpenses, clients } = useGlobal();
+  const { expenses: allExpenses, resetExpenses, clients, events } = useGlobal();
   const globalExpenses = allExpenses;
 
   const [expenses, setExpenses] = useState([
@@ -188,18 +188,23 @@ function ExpenseTracker() {
   }, []);
 
   const getFeedbackCountForRow = (exp) => {
-    if (!Array.isArray(feedbackSubmissions) || feedbackSubmissions.length === 0) return 0;
     const rowClient = (exp.clientName || '').toLowerCase().trim();
-    const rowDiv = (exp.division || '').toLowerCase().trim();
-    return feedbackSubmissions.filter(sub => {
-      if (!sub || !sub.clientDetails) return false;
-      const isSubmitted = sub.status === 'Submitted' || (sub.ratings && Object.keys(sub.ratings).length > 0);
-      if (!isSubmitted) return false;
-      const subComp = (sub.clientDetails.company || '').toLowerCase().trim();
-      const subDiv = (sub.clientDetails.selectedDivision || '').toLowerCase().trim();
-      const clientMatches = rowClient && subComp && (subComp === rowClient || subComp.includes(rowClient) || rowClient.includes(subComp));
-      const divMatches = !subDiv || !rowDiv || subDiv === rowDiv || subDiv.includes(rowDiv) || rowDiv.includes(subDiv);
-      return clientMatches && divMatches;
+    if (!rowClient) return 0;
+
+    let calendarEvents = Array.isArray(events) ? events : [];
+    if (calendarEvents.length === 0) {
+      try {
+        const stored = localStorage.getItem('cs-admin-events');
+        if (stored) calendarEvents = JSON.parse(stored);
+      } catch (e) {}
+    }
+
+    return calendarEvents.filter(ev => {
+      if (!ev) return false;
+      const isCadence = (ev.sessionType || '').toLowerCase().trim() === 'cadence';
+      if (!isCadence) return false;
+      const evClient = (ev.clientName || '').toLowerCase().trim();
+      return evClient && (evClient === rowClient || evClient.includes(rowClient) || rowClient.includes(evClient));
     }).length;
   };
 

@@ -66,6 +66,227 @@ const Tooltip = ({ text, align = 'center' }) => {
   );
 };
 
+const TRACKER_OPTIONS = [
+  'Blood Pressure',
+  'Challenge',
+  'Diabetes Tracker',
+  'Food Tracker',
+  'Mood Tracker',
+  'Sleep Tracker',
+  'Step Tracker',
+  'Water Tracker',
+  'Weight Tracker'
+];
+
+const MONETIZATION_OPTIONS = [
+  'Billing',
+  'Buy Plan',
+  'Refer and Earn'
+];
+
+const TILE_OPTIONS = [
+  'AHC',
+  'Challenges',
+  'Coach',
+  'Consultations',
+  'Courses',
+  'Events',
+  'Gym',
+  'Pathways',
+  'Sessions',
+  'Trackers',
+  'Webinars'
+];
+
+const ENROLLMENT_FIELD_OPTIONS = [
+  'Department',
+  'Employee ID'
+];
+
+const normalizeMultiValue = (val, options) => {
+  if (Array.isArray(val)) return val;
+  if (!val || val === 'None' || val.startsWith('Select ')) return [];
+  if (val === 'All') return [...options];
+  return val.split(',').map(s => s.trim()).filter(Boolean);
+};
+
+const SearchableMultiSelect = ({ options, value, onChange, placeholder, allLabel }) => {
+  const [isOpen, setIsOpen] = useState(false);
+  const [search, setSearch] = useState('');
+  const containerRef = useRef(null);
+
+  const selected = normalizeMultiValue(value, options);
+
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (containerRef.current && !containerRef.current.contains(e.target)) {
+        setIsOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  const filteredOptions = options.filter(opt =>
+    opt.toLowerCase().includes(search.toLowerCase())
+  );
+
+  const allSelected = options.length > 0 && selected.length === options.length;
+
+  const toggleSelectAll = () => {
+    onChange(allSelected ? [] : [...options]);
+  };
+
+  const toggleOption = (opt) => {
+    if (selected.includes(opt)) {
+      onChange(selected.filter(item => item !== opt));
+    } else {
+      onChange([...selected, opt]);
+    }
+  };
+
+  const clearAll = (e) => {
+    e.stopPropagation();
+    onChange([]);
+  };
+
+  const displayLabel = () => {
+    if (selected.length === 0) return placeholder;
+    if (allLabel && allSelected) return allLabel;
+    if (selected.length <= 2) return selected.join(', ');
+    return `${selected.length} selected`;
+  };
+
+  return (
+    <div ref={containerRef} style={{ position: 'relative', width: '100%' }}>
+      <div
+        onClick={() => setIsOpen(prev => !prev)}
+        style={{
+          width: '100%',
+          padding: '0.6rem 0.75rem',
+          borderRadius: '6px',
+          border: '1px solid #cbd5e1',
+          background: 'white',
+          fontSize: '0.9rem',
+          color: selected.length === 0 ? '#64748b' : '#1e293b',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          cursor: 'pointer',
+          boxSizing: 'border-box',
+          minHeight: '38px'
+        }}
+      >
+        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          {displayLabel()}
+        </span>
+        <span style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexShrink: 0 }}>
+          {selected.length > 0 && (
+            <span
+              onClick={clearAll}
+              title="Clear selection"
+              style={{ color: '#ef4444', fontWeight: '700', fontSize: '1rem', lineHeight: 1, padding: '0 2px' }}
+            >
+              ×
+            </span>
+          )}
+          <span style={{ color: '#0f172a', fontSize: '0.7rem' }}>▼</span>
+        </span>
+      </div>
+
+      {isOpen && (
+        <div
+          style={{
+            position: 'absolute',
+            top: 'calc(100% + 4px)',
+            left: 0,
+            right: 0,
+            background: 'white',
+            border: '1px solid #cbd5e1',
+            borderRadius: '8px',
+            boxShadow: '0 10px 25px rgba(15, 23, 42, 0.12)',
+            zIndex: 50,
+            padding: '0.5rem',
+            maxHeight: '230px',
+            overflowY: 'auto'
+          }}
+        >
+          <div style={{ position: 'relative', marginBottom: '0.5rem' }}>
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="🔍 Search..."
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                width: '100%',
+                padding: '0.45rem 0.6rem',
+                borderRadius: '6px',
+                border: '1px solid #cbd5e1',
+                fontSize: '0.85rem',
+                color: '#1e293b',
+                boxSizing: 'border-box',
+                outline: 'none'
+              }}
+            />
+          </div>
+
+          <label
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.5rem',
+              padding: '0.35rem 0.4rem',
+              fontSize: '0.88rem',
+              color: '#0f172a',
+              cursor: 'pointer',
+              borderRadius: '4px'
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={allSelected}
+              onChange={toggleSelectAll}
+              style={{ accentColor: '#2563eb', width: '15px', height: '15px', cursor: 'pointer' }}
+            />
+            <span>Select all</span>
+          </label>
+
+          {filteredOptions.map(opt => (
+            <label
+              key={opt}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.5rem',
+                padding: '0.35rem 0.4rem',
+                fontSize: '0.88rem',
+                color: '#1e293b',
+                cursor: 'pointer',
+                borderRadius: '4px'
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={selected.includes(opt)}
+                onChange={() => toggleOption(opt)}
+                style={{ accentColor: '#2563eb', width: '15px', height: '15px', cursor: 'pointer' }}
+              />
+              <span>{opt}</span>
+            </label>
+          ))}
+
+          {filteredOptions.length === 0 && (
+            <div style={{ padding: '0.5rem', fontSize: '0.82rem', color: '#94a3b8', textAlign: 'center' }}>
+              No matches found
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
+
 function AddOrder() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -114,15 +335,17 @@ function AddOrder() {
     
     appConfig: {
       pathways: true,
-      trackers: 'All',
-      tiles: 'Select tiles',
-      monetization: 'Select monetization features'
+      trackers: [...TRACKER_OPTIONS],
+      tiles: [],
+      monetization: []
     },
     
     access: {
       employeeRestriction: false,
       autoInvite: false,
-      otp: false
+      otp: false,
+      signUpVerification: false,
+      enrollmentFields: []
     }
   });
 
@@ -1090,13 +1313,175 @@ function AddOrder() {
         </div>
       </div>
 
+      {/* Plan & Schedule */}
+      <div style={cardStyle}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: expandedSections.planSchedule ? '1.5rem' : '0', cursor: 'pointer' }} onClick={() => toggleSection('planSchedule')}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', color: '#0f172a', fontSize: '1rem', fontWeight: '700' }}>
+            <div style={iconBoxStyle}><i className='bx bx-calendar-event'></i></div>
+            <span>Plan & Schedule</span>
+          </div>
+          <i className={`bx bx-chevron-${expandedSections.planSchedule ? 'up' : 'down'}`} style={{ fontSize: '1.5rem', color: '#94a3b8' }}></i>
+        </div>
+        
+        {expandedSections.planSchedule && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '1.5rem' }}>
+          <div>
+            <label style={{...labelStyle, display: 'flex', alignItems: 'center', gap: '0.35rem'}}>
+              Plan
+              <Tooltip text="EAP plan defining the products, activities, and webinars assigned to this client. Managed under Corporate > Plans." align="left" />
+            </label>
+            <select style={inputStyle} value={formData.plan} onChange={e => setFormData({...formData, plan: e.target.value})}>
+              <option>Select Plan</option>
+              <option>Basic EAP</option>
+              <option>Premium EAP</option>
+            </select>
+          </div>
+          <div>
+            <label style={{...labelStyle, display: 'flex', alignItems: 'center', gap: '0.35rem'}}>
+              Program Code
+              <Tooltip text="Unique invite code employees use to access the program." align="center" />
+            </label>
+            <input type="text" style={inputStyle} value={formData.programCode} onChange={e => setFormData({...formData, programCode: e.target.value})} />
+          </div>
+          <div>
+            <label style={{...labelStyle, display: 'flex', alignItems: 'center', gap: '0.35rem'}}>
+              Plan Start
+              <Tooltip text="Start date when the plan becomes active for employees." align="right" />
+            </label>
+            <input type="date" max="9999-12-31" style={inputStyle} value={formData.planStart} onChange={e => setFormData({...formData, planStart: e.target.value})} />
+          </div>
+
+          <div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.25rem' }}>
+              <label style={{ margin: 0, fontSize: '0.8rem', fontWeight: '600', color: '#475569', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                Plan End
+                <Tooltip text="Expiration date when the plan ends." align="left" />
+              </label>
+              <div style={{ display: 'flex', gap: '4px' }}>
+                <button type="button" onClick={() => addMonthsToPlanStart(3)} style={{ fontSize: '0.7rem', color: '#0ea5e9', background: '#e0f2fe', border: 'none', padding: '2px 6px', borderRadius: '4px', cursor: 'pointer' }}>+3M</button>
+                <button type="button" onClick={() => addMonthsToPlanStart(6)} style={{ fontSize: '0.7rem', color: '#0ea5e9', background: '#e0f2fe', border: 'none', padding: '2px 6px', borderRadius: '4px', cursor: 'pointer' }}>+6M</button>
+                <button type="button" onClick={() => addMonthsToPlanStart(12)} style={{ fontSize: '0.7rem', color: '#0ea5e9', background: '#e0f2fe', border: 'none', padding: '2px 6px', borderRadius: '4px', cursor: 'pointer' }}>+12M</button>
+              </div>
+            </div>
+            <input type="date" max="9999-12-31" style={inputStyle} value={formData.planEnd} onChange={e => setFormData({...formData, planEnd: e.target.value})} />
+          </div>
+          <div>
+            <label style={{...labelStyle, display: 'flex', alignItems: 'center', gap: '0.35rem'}}>
+              Amount (USD)
+              <Tooltip text="Contract value in USD. Linking a division contract auto-fills the total USD value here." align="center" />
+            </label>
+            <input
+              type="number"
+              placeholder="0"
+              style={inputStyle}
+              value={formData.amount}
+              onChange={e => setFormData({...formData, amount: e.target.value})}
+            />
+          </div>
+          <div>
+            <label style={{...labelStyle, display: 'flex', alignItems: 'center', gap: '0.35rem'}}>
+              Country Code
+              <Tooltip text="Client's country." align="right" />
+            </label>
+            <div style={{ position: 'relative' }}>
+              <select style={{...inputStyle, paddingRight: formData.countryCode ? '2rem' : '0.6rem'}} value={formData.countryCode} onChange={e => setFormData({...formData, countryCode: e.target.value})}>
+                <option value="">Select Country</option>
+                <option>India</option>
+                <option>USA</option>
+                <option>UK</option>
+                <option>Singapore</option>
+                <option>UAE</option>
+              </select>
+              {formData.countryCode && (
+                <span
+                  onClick={() => setFormData({...formData, countryCode: ''})}
+                  title="Clear"
+                  style={{ position: 'absolute', right: '1.4rem', top: '50%', transform: 'translateY(-50%)', color: '#ef4444', cursor: 'pointer', fontWeight: '700', fontSize: '0.95rem', lineHeight: 1 }}
+                >
+                  ×
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div>
+            <label style={{...labelStyle, display: 'flex', alignItems: 'center', gap: '0.35rem'}}>
+              Provider Cost Level
+              <Tooltip text="Expert tier assigned to the client based on contract profitability." align="left" />
+            </label>
+            <div style={{ position: 'relative' }}>
+              <select style={{...inputStyle, paddingRight: formData.providerCostLevel ? '2rem' : '0.6rem'}} value={formData.providerCostLevel} onChange={e => setFormData({...formData, providerCostLevel: e.target.value})}>
+                <option value="">Select Level</option>
+                <option>Standard</option>
+                <option>Premium</option>
+              </select>
+              {formData.providerCostLevel && (
+                <span
+                  onClick={() => setFormData({...formData, providerCostLevel: ''})}
+                  title="Clear"
+                  style={{ position: 'absolute', right: '1.4rem', top: '50%', transform: 'translateY(-50%)', color: '#ef4444', cursor: 'pointer', fontWeight: '700', fontSize: '0.95rem', lineHeight: 1 }}
+                >
+                  ×
+                </span>
+              )}
+            </div>
+          </div>
+          <div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.25rem' }}>
+              <label style={{ margin: 0, fontSize: '0.8rem', fontWeight: '600', color: '#475569', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                Overall session limits
+                <Tooltip text="Triggers a billing notification for extra sessions once reached. Leave blank for unlimited." align="center" />
+              </label>
+              <label style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.75rem', color: '#334155', cursor: 'pointer', fontWeight: '500' }}>
+                <input 
+                  type="checkbox" 
+                  checked={formData.contractDetails.checkSessions} 
+                  onChange={e => setFormData({...formData, contractDetails: {...formData.contractDetails, checkSessions: e.target.checked}})} 
+                  style={{ accentColor: '#0ea5e9', width: '13px', height: '13px', cursor: 'pointer' }}
+                />
+                Check Sessions
+                <Tooltip text="If checked, the total sessions used will be monitored and a notification will appear in the payment summary if the limit is exceeded." align="center" />
+              </label>
+            </div>
+            <input 
+              type="number" 
+              placeholder="Enter session limit" 
+              style={inputStyle} 
+              value={formData.contractDetails.sessionLimits} 
+              onChange={e => setFormData({...formData, contractDetails: {...formData.contractDetails, sessionLimits: e.target.value}})} 
+            />
+          </div>
+          <div>
+            <label style={{...labelStyle, display: 'flex', alignItems: 'center', gap: '0.35rem'}}>
+              <span>No of Employees <span style={{color: '#ef4444'}}>*</span></span>
+              <Tooltip text="Maximum number of employees allowed to access the program." align="right" />
+            </label>
+            <input
+              type="number"
+              placeholder="0"
+              style={inputStyle}
+              value={formData.employees}
+              onChange={e => {
+                let val = e.target.value;
+                if (val.length > 1 && val.startsWith('0')) {
+                  val = val.replace(/^0+/, '');
+                }
+                setFormData({...formData, employees: val});
+              }}
+            />
+          </div>
+        </div>
+        )}
+      </div>
+
       {/* Contract Details (CSM) */}
       <div style={{...cardStyle, borderLeft: '4px solid #ef4444'}}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: expandedSections.contractDetails ? '1.5rem' : '0', cursor: 'pointer' }} onClick={() => toggleSection('contractDetails')}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', color: '#0f172a', fontSize: '1rem', fontWeight: '700' }}>
             <div style={{...iconBoxStyle, background: '#fef2f2', color: '#ef4444'}}><i className='bx bx-edit'></i></div>
-            <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
               <span style={{ display: 'block' }}>Contract Details</span>
+              <Tooltip text="Division contracts added on the division page." align="left" />
             </div>
           </div>
 
@@ -1126,41 +1511,6 @@ function AddOrder() {
         
         {expandedSections.contractDetails && (
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.5rem' }}>
-          <div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.4rem', minHeight: '24px' }}>
-              <label style={{...labelStyle, marginBottom: 0}}>Overall session limits</label>
-              <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.8rem', color: '#334155', cursor: 'pointer', fontWeight: '500' }}>
-                <input 
-                  type="checkbox" 
-                  checked={formData.contractDetails.checkSessions} 
-                  onChange={e => setFormData({...formData, contractDetails: {...formData.contractDetails, checkSessions: e.target.checked}})} 
-                  style={{ accentColor: '#0ea5e9', width: '14px', height: '14px', cursor: 'pointer' }}
-                />
-                Check Sessions
-                <Tooltip text="If checked, the total sessions used will be monitored and a notification will appear in the payment summary if the limit is exceeded." align="center" />
-              </label>
-            </div>
-            <input 
-              type="number" 
-              placeholder="Enter session limit" 
-              style={{...inputStyle, backgroundColor: 'white'}} 
-              value={formData.contractDetails.sessionLimits} 
-              onChange={e => setFormData({...formData, contractDetails: {...formData.contractDetails, sessionLimits: e.target.value}})} 
-            />
-          </div>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', marginBottom: '0.4rem', minHeight: '24px' }}>
-              <label style={{...labelStyle, marginBottom: 0}}>No of Employees <span style={{color: '#ef4444'}}>*</span></label>
-            </div>
-            <input type="number" style={inputStyle} value={formData.employees} onChange={e => {
-              let val = e.target.value;
-              if (val.length > 1 && val.startsWith('0')) {
-                val = val.replace(/^0+/, '');
-              }
-              setFormData({...formData, employees: val});
-            }} placeholder="e.g. 100" />
-          </div>
-
           {/* Division Contracts & Order Value */}
           <div style={{ gridColumn: '1 / -1', marginTop: '0.5rem' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem', flexWrap: 'wrap', gap: '0.5rem' }}>
@@ -1237,8 +1587,9 @@ function AddOrder() {
 
             {/* Contracts Multi-Select Dropdown Container */}
             <div style={{ position: 'relative', marginBottom: '0.75rem' }} ref={contractsDropdownRef}>
-              <label style={{ ...labelStyle, fontSize: '0.82rem', marginBottom: '0.35rem', fontWeight: '600' }}>
+              <label style={{ ...labelStyle, fontSize: '0.82rem', marginBottom: '0.35rem', fontWeight: '600', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
                 Select Contracts (Multi-Select)
+                <Tooltip text="Select the contracts added in Division Contracts for this order." align="left" />
               </label>
 
               {/* Dropdown Header Trigger */}
@@ -1527,7 +1878,10 @@ function AddOrder() {
           
           <div style={{ gridColumn: '1 / -1' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
-              <label style={{...labelStyle, marginBottom: 0}}>Documents</label>
+              <label style={{...labelStyle, marginBottom: 0, display: 'flex', alignItems: 'center', gap: '0.35rem'}}>
+                Documents
+                <Tooltip text="Upload or select the documents applicable for this order." align="left" />
+              </label>
               <div style={{ display: 'flex', gap: '0.5rem' }}>
                 <button 
                   onClick={() => setIsDocModalOpen(true)}
@@ -1603,72 +1957,15 @@ function AddOrder() {
         )}
       </div>
 
-      {/* Plan & Schedule */}
-      <div style={cardStyle}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: expandedSections.planSchedule ? '1.5rem' : '0', cursor: 'pointer' }} onClick={() => toggleSection('planSchedule')}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', color: '#0f172a', fontSize: '1rem', fontWeight: '700' }}>
-            <div style={iconBoxStyle}><i className='bx bx-calendar-event'></i></div>
-            <span>Plan & Schedule</span>
-          </div>
-          <i className={`bx bx-chevron-${expandedSections.planSchedule ? 'up' : 'down'}`} style={{ fontSize: '1.5rem', color: '#94a3b8' }}></i>
-        </div>
-        
-        {expandedSections.planSchedule && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '1.5rem' }}>
-          <div>
-            <label style={labelStyle}>Plan</label>
-            <select style={inputStyle} value={formData.plan} onChange={e => setFormData({...formData, plan: e.target.value})}>
-              <option>Select Plan</option>
-              <option>Basic EAP</option>
-              <option>Premium EAP</option>
-            </select>
-          </div>
-          <div>
-            <label style={labelStyle}>Program Code</label>
-            <input type="text" style={inputStyle} value={formData.programCode} onChange={e => setFormData({...formData, programCode: e.target.value})} />
-          </div>
-          
-          <div>
-            <label style={labelStyle}>Plan Start</label>
-            <input type="date" max="9999-12-31" style={inputStyle} value={formData.planStart} onChange={e => setFormData({...formData, planStart: e.target.value})} />
-          </div>
-          <div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.25rem' }}>
-              <label style={{ margin: 0, fontSize: '0.8rem', fontWeight: '600', color: '#475569' }}>Plan End</label>
-              <div style={{ display: 'flex', gap: '4px' }}>
-                <button type="button" onClick={() => addMonthsToPlanStart(3)} style={{ fontSize: '0.7rem', color: '#0ea5e9', background: '#e0f2fe', border: 'none', padding: '2px 6px', borderRadius: '4px', cursor: 'pointer' }}>+3M</button>
-                <button type="button" onClick={() => addMonthsToPlanStart(6)} style={{ fontSize: '0.7rem', color: '#0ea5e9', background: '#e0f2fe', border: 'none', padding: '2px 6px', borderRadius: '4px', cursor: 'pointer' }}>+6M</button>
-                <button type="button" onClick={() => addMonthsToPlanStart(12)} style={{ fontSize: '0.7rem', color: '#0ea5e9', background: '#e0f2fe', border: 'none', padding: '2px 6px', borderRadius: '4px', cursor: 'pointer' }}>+12M</button>
-              </div>
-            </div>
-            <input type="date" max="9999-12-31" style={inputStyle} value={formData.planEnd} onChange={e => setFormData({...formData, planEnd: e.target.value})} />
-          </div>
-          
-          <div>
-            <label style={labelStyle}>Country Code</label>
-            <select style={inputStyle} value={formData.countryCode} onChange={e => setFormData({...formData, countryCode: e.target.value})}>
-              <option>India</option>
-              <option>USA</option>
-              <option>UK</option>
-            </select>
-          </div>
-          <div>
-            <label style={labelStyle}>Provider Cost Level</label>
-            <select style={inputStyle} value={formData.providerCostLevel} onChange={e => setFormData({...formData, providerCostLevel: e.target.value})}>
-              <option>Standard</option>
-              <option>Premium</option>
-            </select>
-          </div>
-        </div>
-        )}
-      </div>
-
       {/* Details */}
       <div style={cardStyle}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: expandedSections.details ? '1.5rem' : '0', cursor: 'pointer' }} onClick={() => toggleSection('details')}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', color: '#0f172a', fontSize: '1rem', fontWeight: '700' }}>
             <div style={iconBoxStyle}><i className='bx bx-file-blank'></i></div>
-            <span>Details</span>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
+              Details
+              <Tooltip text="Any details related to this order." align="left" />
+            </span>
           </div>
           <i className={`bx bx-chevron-${expandedSections.details ? 'up' : 'down'}`} style={{ fontSize: '1.5rem', color: '#94a3b8' }}></i>
         </div>
@@ -1676,7 +1973,10 @@ function AddOrder() {
         {expandedSections.details && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
           <div>
-            <label style={labelStyle}>Description</label>
+            <label style={{...labelStyle, display: 'flex', alignItems: 'center', gap: '0.35rem'}}>
+              Description
+              <Tooltip text="Order details for internal reference only." align="left" />
+            </label>
             <textarea 
               rows="3" 
               style={{...inputStyle, resize: 'vertical'}} 
@@ -1685,7 +1985,10 @@ function AddOrder() {
             />
           </div>
           <div>
-            <label style={labelStyle}>Domains</label>
+            <label style={{...labelStyle, display: 'flex', alignItems: 'center', gap: '0.35rem'}}>
+              Domains
+              <Tooltip text='Only entered email domains can access the program. Separate multiple domains with a comma (",").' align="left" />
+            </label>
             <input 
               type="text" 
               placeholder="e.g. acme.com, acme.co.in" 
@@ -1694,15 +1997,6 @@ function AddOrder() {
               onChange={e => setFormData({...formData, domains: e.target.value})}
             />
             <p style={{ margin: '0.25rem 0 0 0', fontSize: '0.75rem', color: '#94a3b8' }}>Comma-separated list of email domains allowed to sign up.</p>
-          </div>
-          <div>
-            <label style={labelStyle}>Remarks</label>
-            <textarea 
-              rows="3" 
-              style={{...inputStyle, resize: 'vertical'}} 
-              value={formData.remarks} 
-              onChange={e => setFormData({...formData, remarks: e.target.value})}
-            />
           </div>
         </div>
         )}
@@ -1713,7 +2007,10 @@ function AddOrder() {
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: expandedSections.addOns ? '1.5rem' : '0', cursor: 'pointer' }} onClick={() => toggleSection('addOns')}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', color: '#0f172a', fontSize: '1rem', fontWeight: '700' }}>
             <div style={iconBoxStyle}><i className='bx bx-extension'></i></div>
-            <span>Optional Add-ons</span>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
+              Optional Add-ons
+              <Tooltip text="Any other special add-ons for this order." align="left" />
+            </span>
           </div>
           <i className={`bx bx-chevron-${expandedSections.addOns ? 'up' : 'down'}`} style={{ fontSize: '1.5rem', color: '#94a3b8' }}></i>
         </div>
@@ -1727,7 +2024,10 @@ function AddOrder() {
                 <i className='bx bx-purchase-tag-alt'></i>
               </div>
               <div>
-                <h4 style={{ margin: '0 0 0.25rem 0', color: '#334155', fontSize: '0.9rem' }}>Coupons</h4>
+                <h4 style={{ margin: '0 0 0.25rem 0', color: '#334155', fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                  Coupons
+                  <Tooltip text="Coupon codes employees can use for add-on services; selected codes are auto-applied." align="left" />
+                </h4>
                 <p style={{ margin: 0, color: '#64748b', fontSize: '0.8rem' }}>Restrict checkout to specific product coupons instead of allowing all.</p>
               </div>
             </div>
@@ -1740,7 +2040,10 @@ function AddOrder() {
                 <i className='bx bx-wallet'></i>
               </div>
               <div>
-                <h4 style={{ margin: '0 0 0.25rem 0', color: '#334155', fontSize: '0.9rem' }}>Corporate Wallet</h4>
+                <h4 style={{ margin: '0 0 0.25rem 0', color: '#334155', fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                  Corporate Wallet
+                  <Tooltip text="Allow employees to use a pre-funded corporate wallet balance for sessions." align="left" />
+                </h4>
                 <p style={{ margin: 0, color: '#64748b', fontSize: '0.8rem' }}>Allow employees to use a pre-funded corporate wallet balance for sessions.</p>
               </div>
             </div>
@@ -1753,8 +2056,11 @@ function AddOrder() {
                 <i className='bx bx-message-rounded-dots'></i>
               </div>
               <div>
-                <h4 style={{ margin: '0 0 0.25rem 0', color: '#334155', fontSize: '0.9rem' }}>Limited Session Model</h4>
-                <p style={{ margin: 0, color: '#64748b', fontSize: '0.8rem' }}>Optionally configure a product and form link for services that should allow session requests.</p>
+                <h4 style={{ margin: '0 0 0.25rem 0', color: '#334155', fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                  Limited Session Model
+                  <Tooltip text="Configure a product and form link for session requests. Only completed rows are saved on order creation." align="left" />
+                </h4>
+                <p style={{ margin: 0, color: '#64748b', fontSize: '0.8rem' }}>Optionally configure a product and form link for services that should allow session requests. Only completed rows are saved when the corporate order is created.</p>
               </div>
             </div>
             <ToggleSwitch checked={formData.addOns.limitedSession} onChange={() => handleAddOnToggle('limitedSession')} />
@@ -1785,29 +2091,40 @@ function AddOrder() {
             <ToggleSwitch checked={formData.appConfig.pathways} onChange={() => handleConfigToggle('pathways')} />
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.5rem' }}>
-            <div>
-              <label style={{...labelStyle, textTransform: 'uppercase'}}>TRACKERS</label>
-              <select style={inputStyle} value={formData.appConfig.trackers} onChange={e => setFormData({...formData, appConfig: {...formData.appConfig, trackers: e.target.value}})}>
-                <option>All</option>
-                <option>None</option>
-              </select>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.5rem', alignItems: 'start' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+              <div style={{ fontSize: '0.85rem', fontWeight: '600', color: '#334155', marginBottom: '-0.25rem' }}>Enabled Features</div>
+              <div>
+                <label style={{...labelStyle, textTransform: 'uppercase', fontSize: '0.75rem', letterSpacing: '0.04em', display: 'flex', alignItems: 'center', gap: '0.35rem'}}>
+                  TRACKERS
+                  <Tooltip text="Trackers allowed for this order." align="left" />
+                </label>
+                <SearchableMultiSelect
+                  options={TRACKER_OPTIONS}
+                  value={formData.appConfig.trackers}
+                  onChange={(vals) => setFormData({...formData, appConfig: {...formData.appConfig, trackers: vals}})}
+                  placeholder="Select trackers"
+                  allLabel="All"
+                />
+              </div>
+              <div>
+                <label style={{...labelStyle, textTransform: 'uppercase', fontSize: '0.75rem', letterSpacing: '0.04em'}}>MONETIZATION</label>
+                <SearchableMultiSelect
+                  options={MONETIZATION_OPTIONS}
+                  value={formData.appConfig.monetization}
+                  onChange={(vals) => setFormData({...formData, appConfig: {...formData.appConfig, monetization: vals}})}
+                  placeholder="Select monetization features"
+                />
+              </div>
             </div>
             <div>
               <label style={labelStyle}>Customized Tiles (only these will be visible to the user)</label>
-              <select style={inputStyle} value={formData.appConfig.tiles} onChange={e => setFormData({...formData, appConfig: {...formData.appConfig, tiles: e.target.value}})}>
-                <option>Select tiles</option>
-                <option>Tile 1</option>
-                <option>Tile 2</option>
-              </select>
-            </div>
-            <div>
-              <label style={{...labelStyle, textTransform: 'uppercase'}}>MONETIZATION</label>
-              <select style={inputStyle} value={formData.appConfig.monetization} onChange={e => setFormData({...formData, appConfig: {...formData.appConfig, monetization: e.target.value}})}>
-                <option>Select monetization features</option>
-                <option>Feature 1</option>
-                <option>Feature 2</option>
-              </select>
+              <SearchableMultiSelect
+                options={TILE_OPTIONS}
+                value={formData.appConfig.tiles}
+                onChange={(vals) => setFormData({...formData, appConfig: {...formData.appConfig, tiles: vals}})}
+                placeholder="Select tiles"
+              />
             </div>
           </div>
         </div>
@@ -1837,7 +2154,10 @@ function AddOrder() {
 
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '1rem', background: 'white', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
             <div>
-              <h4 style={{ margin: '0 0 0.25rem 0', color: '#334155', fontSize: '0.9rem' }}>Auto invite</h4>
+              <h4 style={{ margin: '0 0 0.25rem 0', color: '#334155', fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                Auto invite
+                <Tooltip text="Users signing up with a matching domain or invite list see an option to join the program." align="left" />
+              </h4>
               <p style={{ margin: 0, color: '#64748b', fontSize: '0.8rem' }}>Show a join offer on app open to users with a pending invite or matching email domain.</p>
             </div>
             <ToggleSwitch checked={formData.access.autoInvite} onChange={() => handleAccessToggle('autoInvite')} />
@@ -1845,10 +2165,37 @@ function AddOrder() {
 
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '1rem', background: 'white', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
             <div>
-              <h4 style={{ margin: '0 0 0.25rem 0', color: '#334155', fontSize: '0.9rem' }}>Enforce OTP verification</h4>
+              <h4 style={{ margin: '0 0 0.25rem 0', color: '#334155', fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                Enforce OTP verification
+                <Tooltip text="Require users to enter an OTP when logging into the dashboard." align="left" />
+              </h4>
               <p style={{ margin: 0, color: '#64748b', fontSize: '0.8rem' }}>Require employees to verify via OTP before accessing the platform.</p>
             </div>
             <ToggleSwitch checked={formData.access.otp} onChange={() => handleAccessToggle('otp')} />
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '1rem', background: 'white', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+            <div>
+              <h4 style={{ margin: '0 0 0.25rem 0', color: '#334155', fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                Sign up verification
+                <Tooltip text="Require OTP verification of email/phone when employees sign up with this order's code." align="left" />
+              </h4>
+              <p style={{ margin: 0, color: '#64748b', fontSize: '0.8rem' }}>Require OTP verification of email/phone when employees sign up with this order's code.</p>
+            </div>
+            <ToggleSwitch checked={formData.access.signUpVerification} onChange={() => handleAccessToggle('signUpVerification')} />
+          </div>
+
+          <div style={{ marginTop: '0.25rem' }}>
+            <label style={{...labelStyle, display: 'flex', alignItems: 'center', gap: '0.35rem'}}>
+              Enrollment fields
+              <Tooltip text="Selected fields will be required when users sign up for the program." align="left" />
+            </label>
+            <SearchableMultiSelect
+              options={ENROLLMENT_FIELD_OPTIONS}
+              value={formData.access.enrollmentFields}
+              onChange={(vals) => setFormData({...formData, access: {...formData.access, enrollmentFields: vals}})}
+              placeholder="Select fields required at enrollment"
+            />
           </div>
 
         </div>

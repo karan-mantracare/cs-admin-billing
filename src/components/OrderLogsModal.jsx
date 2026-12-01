@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { getLogsForReportRow, formatOrderLogTimestamp } from '../utils/orderLogsService';
+import { getLogsForReportRow, formatOrderLogTimestamp, logOrderActivity } from '../utils/orderLogsService';
 
 const ACTION_BADGE_MAP = {
   'Order Created': { bg: '#eff6ff', color: '#1d4ed8', border: '#bfdbfe', icon: 'bx-plus-circle' },
@@ -12,18 +12,21 @@ const ACTION_BADGE_MAP = {
   'Invoice Deleted': { bg: '#fef2f2', color: '#b91c1c', border: '#fecaca', icon: 'bx-trash' },
   'Payment Received': { bg: '#dcfce7', color: '#15803d', border: '#86efac', icon: 'bx-check-circle' },
   'Payment Updated': { bg: '#ecfdf5', color: '#047857', border: '#a7f3d0', icon: 'bx-money' },
-  'Feedback Added': { bg: '#fefce8', color: '#a16207', border: '#fde047', icon: 'bx-message-square-detail' }
+  'Feedback Added': { bg: '#fefce8', color: '#a16207', border: '#fde047', icon: 'bx-message-square-detail' },
+  'Comment Added': { bg: '#f0f9ff', color: '#0284c7', border: '#bae6fd', icon: 'bx-comment-detail' }
 };
 
 function OrderLogsModal({ isOpen, onClose, expRow }) {
   const [filterCategory, setFilterCategory] = useState('All');
   const [searchText, setSearchText] = useState('');
+  const [commentText, setCommentText] = useState('');
   const [refreshTick, setRefreshTick] = useState(0);
 
   useEffect(() => {
     if (!isOpen) return;
     setFilterCategory('All');
     setSearchText('');
+    setCommentText('');
     const handleUpdate = () => setRefreshTick(t => t + 1);
     window.addEventListener('mc_order_logs_updated', handleUpdate);
     window.addEventListener('storage', handleUpdate);
@@ -63,6 +66,10 @@ function OrderLogsModal({ isOpen, onClose, expRow }) {
         }
       } else if (filterCategory === 'Feedback') {
         if (log.actionType !== 'Feedback Added') {
+          return false;
+        }
+      } else if (filterCategory === 'Comments') {
+        if (log.actionType !== 'Comment Added') {
           return false;
         }
       }
@@ -195,7 +202,7 @@ function OrderLogsModal({ isOpen, onClose, expRow }) {
           }}
         >
           <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
-            {['All', 'Orders & Health', 'Schedules & Invoices', 'Payments', 'Feedback'].map(cat => {
+            {['All', 'Orders & Health', 'Schedules & Invoices', 'Payments', 'Feedback', 'Comments'].map(cat => {
               const active = filterCategory === cat;
               return (
                 <button
@@ -383,6 +390,69 @@ function OrderLogsModal({ isOpen, onClose, expRow }) {
             </div>
           )}
         </div>
+
+        {/* Add Comment Bar */}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const text = commentText.trim();
+            if (!text) return;
+            logOrderActivity({
+              orderId: expRow?.rawOrderId || String(expRow?.id || '').replace(/^order_/, ''),
+              expId: expRow?.id,
+              clientName: expRow?.clientName || '',
+              divisionName: expRow?.division || '',
+              orderName: expRow?.orderName || '',
+              actionType: 'Comment Added',
+              summary: text
+            });
+            setCommentText('');
+          }}
+          style={{
+            padding: '0.8rem 1.5rem',
+            background: '#f8fafc',
+            borderTop: '1px solid #e2e8f0',
+            display: 'flex',
+            gap: '0.6rem',
+            alignItems: 'center'
+          }}
+        >
+          <input
+            type="text"
+            placeholder="Write a comment or note for this order..."
+            value={commentText}
+            onChange={(e) => setCommentText(e.target.value)}
+            style={{
+              flex: 1,
+              padding: '0.5rem 0.85rem',
+              borderRadius: '6px',
+              border: '1px solid #cbd5e1',
+              fontSize: '0.84rem',
+              outline: 'none',
+              background: '#ffffff'
+            }}
+          />
+          <button
+            type="submit"
+            disabled={!commentText.trim()}
+            style={{
+              background: commentText.trim() ? '#0284c7' : '#cbd5e1',
+              color: '#ffffff',
+              border: 'none',
+              borderRadius: '6px',
+              padding: '0.5rem 1rem',
+              fontSize: '0.84rem',
+              fontWeight: '600',
+              cursor: commentText.trim() ? 'pointer' : 'not-allowed',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.35rem',
+              whiteSpace: 'nowrap'
+            }}
+          >
+            <i className='bx bx-send'></i> Add Comment
+          </button>
+        </form>
 
         {/* Modal Footer */}
         <div
