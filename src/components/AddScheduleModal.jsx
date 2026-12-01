@@ -800,6 +800,37 @@ function AddScheduleModal({ isOpen, onClose, onSave, mode = 'schedule', initialS
 
     const invoices = [];
 
+    const getEndOfMonthStr = (dateStr) => {
+      if (!dateStr || typeof dateStr !== 'string') return '';
+      const parts = dateStr.split('-');
+      if (parts.length !== 3) return dateStr;
+      const year = parseInt(parts[0], 10);
+      const month = parseInt(parts[1], 10);
+      if (isNaN(year) || isNaN(month)) return dateStr;
+      const lastDay = new Date(year, month, 0).getDate();
+      return `${year}-${String(month).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
+    };
+
+    const hasExistingOrderInvoices = (() => {
+      try {
+        if (!selectedOrder?.id || selectedOrder.id === 'Null') return false;
+        const savedPayments = JSON.parse(localStorage.getItem('client_payments') || '[]');
+        return Array.isArray(savedPayments) && savedPayments.some(p => p && String(p.orderId) === String(selectedOrder.id));
+      } catch (e) {
+        return false;
+      }
+    })();
+
+    const buildDefaultRemark = (termIdx, invDateStr, contractObj = null) => {
+      if (!invDateStr) return '';
+      const eomStr = getEndOfMonthStr(invDateStr);
+      const isFirstInvoiceOfOrder = !hasExistingOrderInvoices && termIdx === 0;
+      const startRef = isFirstInvoiceOfOrder
+        ? (contractObj?.planStartDate || planStart || invDateStr)
+        : invDateStr;
+      return `Invoice Duration for ${startRef} to ${eomStr}`;
+    };
+
     // CASE 1: Individual Single Contract Selected
     if (contractScope !== 'all_combined' && contractScope !== 'all_separate') {
       const targetContract = activeSplits.find(c => String(c.id) === String(contractScope));
@@ -825,7 +856,7 @@ function AddScheduleModal({ isOpen, onClose, onSave, mode = 'schedule', initialS
         const termUsd = Number(((contractUsd * termPct) / 100).toFixed(2));
         const invoiceByDateStr = customDates[i]?.invoiceDate || getMonthlyDate(contractStart, getCadenceOffset(i, cFreq, cMax));
         const dueByDateStr = customDates[i]?.dueByDate || getDueDate(invoiceByDateStr, cPaymentDueDays);
-        const remarkVal = customRemarks[i] || '';
+        const remarkVal = customRemarks[i] !== undefined ? customRemarks[i] : buildDefaultRemark(i, invoiceByDateStr, targetContract);
 
         invoices.push({
           id: `INV-${Date.now()}-${targetContract.id}-${i}`,
@@ -888,7 +919,9 @@ function AddScheduleModal({ isOpen, onClose, onSave, mode = 'schedule', initialS
           const termUsd = Number(((contractUsd * termPct) / 100).toFixed(2));
           const invoiceByDateStr = customDates[`${contract.id}-${i}`]?.invoiceDate || getMonthlyDate(contractStart, getCadenceOffset(i, contractFreq, cMax));
           const dueByDateStr = customDates[`${contract.id}-${i}`]?.dueByDate || getDueDate(invoiceByDateStr, cPaymentDueDays);
-          const remarkVal = customRemarks[`${contract.id}-${i}`] || customRemarks[i] || '';
+          const remarkVal = customRemarks[`${contract.id}-${i}`] !== undefined
+            ? customRemarks[`${contract.id}-${i}`]
+            : (customRemarks[i] !== undefined ? customRemarks[i] : buildDefaultRemark(i, invoiceByDateStr, contract));
 
           invoices.push({
             id: `INV-${Date.now()}-${contract.id}-${i}`,
@@ -965,7 +998,9 @@ function AddScheduleModal({ isOpen, onClose, onSave, mode = 'schedule', initialS
 
           const splitCurrency = split.contractCurrency || defaultCurrency;
           const remarkKey = `${i}-${split.companyName}`;
-          const remarkVal = customRemarks[remarkKey] || customRemarks[i] || '';
+          const remarkVal = customRemarks[remarkKey] !== undefined
+            ? customRemarks[remarkKey]
+            : (customRemarks[i] !== undefined ? customRemarks[i] : buildDefaultRemark(i, invoiceByDateStr, split));
 
           invoices.push({
             id: `INV-${Date.now()}-${i}-${sIdx}`,
@@ -1010,7 +1045,9 @@ function AddScheduleModal({ isOpen, onClose, onSave, mode = 'schedule', initialS
           || selectedOrder.billingDetails?.taxDetails 
           || '';
 
-        const remarkVal = customRemarks[i] || '';
+        const remarkVal = customRemarks[i] !== undefined
+          ? customRemarks[i]
+          : buildDefaultRemark(i, invoiceByDateStr, activeSplits[0] || unlinkedContract);
 
         invoices.push({
           id: `INV-${Date.now()}-${i}`,
@@ -1231,16 +1268,45 @@ function AddScheduleModal({ isOpen, onClose, onSave, mode = 'schedule', initialS
     const paymentDueDays = Number(selectedOrder?.billingDetails?.paymentDue) || 30;
     const newDue = getDueDate(val, paymentDueDays);
 
+    const calcEom = (dateStr) => {
+      if (!dateStr || typeof dateStr !== 'string') return '';
+      const parts = dateStr.split('-');
+      if (parts.length !== 3) return dateStr;
+      const y = parseInt(parts[0], 10);
+      const m = parseInt(parts[1], 10);
+      if (isNaN(y) || isNaN(m)) return dateStr;
+      const lastDay = new Date(y, m, 0).getDate();
+      return `${y}-${String(m).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
+    };
+
+    const hasExisting = (() => {
+      try {
+        if (!selectedOrder?.id || selectedOrder.id === 'Null') return false;
+        const savedPayments = JSON.parse(localStorage.getItem('client_payments') || '[]');
+        return Array.isArray(savedPayments) && savedPayments.some(p => p && String(p.orderId) === String(selectedOrder.id));
+      } catch (e) {
+        return false;
+      }
+    })();
+
+    const refreshAutoRemark = (item, newDateStr) => {
+      if (item.remarks && !item.remarks.startsWith('Invoice Duration for ')) return item.remarks;
+      if (!newDateStr) return item.remarks;
+      const isFirst = !hasExisting && (item.termIndex === 1 || item.installmentNumber === 1);
+      const startRef = isFirst ? (selectedOrder?.planStart || newDateStr) : newDateStr;
+      return `Invoice Duration for ${startRef} to ${calcEom(newDateStr)}`;
+    };
+
     setPreviewInvoices(prev => {
       if (!autoCascadeDates) {
-        return prev.map((item, i) => i === idx ? { ...item, invoiceByDate: val, dueByDate: newDue } : item);
+        return prev.map((item, i) => i === idx ? { ...item, invoiceByDate: val, dueByDate: newDue, remarks: refreshAutoRemark(item, val) } : item);
       }
       const targetContractId = prev[idx]?.contractId;
       const baseTermIndex = prev[idx]?.installmentNumber || (idx + 1);
 
       return prev.map((item, i) => {
         if (i === idx) {
-          return { ...item, invoiceByDate: val, dueByDate: newDue };
+          return { ...item, invoiceByDate: val, dueByDate: newDue, remarks: refreshAutoRemark(item, val) };
         }
         if (i > idx && String(item.contractId) === String(targetContractId)) {
           const itemTermIndex = item.installmentNumber || (i + 1);
@@ -1249,7 +1315,7 @@ function AddScheduleModal({ isOpen, onClose, onSave, mode = 'schedule', initialS
           const monthOffset = (itemTermIndex - baseTermIndex) * step;
           const cascadedDate = getMonthlyDate(val, monthOffset);
           const cascadedDue = getDueDate(cascadedDate, paymentDueDays);
-          return { ...item, invoiceByDate: cascadedDate, dueByDate: cascadedDue };
+          return { ...item, invoiceByDate: cascadedDate, dueByDate: cascadedDue, remarks: refreshAutoRemark(item, cascadedDate) };
         }
         return item;
       });

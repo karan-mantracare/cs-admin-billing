@@ -96,6 +96,7 @@ export const addInvoiceParticipant = (invoiceKey, participant, payment = {}) => 
           name: participant.name || participant.email.split('@')[0],
           email: participant.email,
           role: participant.role || 'Participant',
+          notificationTypes: Array.isArray(participant.notificationTypes) ? participant.notificationTypes : ['All Invoice Notification', 'All Payment Notification'],
           isDefault: false,
           addedAt: new Date().toISOString()
         }

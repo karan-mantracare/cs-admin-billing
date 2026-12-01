@@ -86,6 +86,20 @@ function EditDivision() {
   const [isContractsOpen, setIsContractsOpen] = useState(false);
   const [isAccessRolesOpen, setIsAccessRolesOpen] = useState(false);
   const [isOrdersOpen, setIsOrdersOpen] = useState(false);
+  const [isNotificationOpen, setIsNotificationOpen] = useState(false);
+  const [selectedNotifUserType, setSelectedNotifUserType] = useState('HT');
+  const [notifPrefsByType, setNotifPrefsByType] = useState(() => {
+    try {
+      const saved = localStorage.getItem('division_notification_prefs_' + (division?.id || '1'));
+      if (saved) return JSON.parse(saved);
+    } catch (e) {}
+    return {
+      HT: { selectedUserEmails: [], emailTypes: ['Invoice', 'Payment'] },
+      CS: { selectedUserEmails: [], emailTypes: ['Invoice', 'Payment'] },
+      BD: { selectedUserEmails: [], emailTypes: ['Invoice'] },
+      Account: { selectedUserEmails: [], emailTypes: ['Invoice', 'Payment'] }
+    };
+  });
   const [isCopied, setIsCopied] = useState(false);
   const [isViewModalOpen, setIsViewModalOpen] = useState(false);
   const [isFiled, setIsFiled] = useState(false);
@@ -2763,8 +2777,302 @@ function EditDivision() {
           </div>
         )}
       </div>
-      
-      
+
+      {/* Notification Section (Collapsible) */}
+      {(() => {
+        const getUsersForType = (userType) => {
+          const matched = [];
+          const seenEmails = new Set();
+
+          const pushUser = (u) => {
+            const key = (u.email || u.name || '').toLowerCase().trim();
+            if (!key || seenEmails.has(key)) return;
+            seenEmails.add(key);
+            matched.push(u);
+          };
+
+          const matchesRole = (roleStr, type) => {
+            const r = (roleStr || '').toLowerCase().trim();
+            if (type === 'HT') return r === 'ht' || r === 'hr';
+            if (type === 'CS') return r === 'cs' || r === 'customer success';
+            if (type === 'BD') return r === 'bd' || r === 'business development';
+            if (type === 'Account') return r.includes('account') || r.includes('finance') || r.includes('billing');
+            return false;
+          };
+
+          (roles || []).forEach(r => {
+            if (matchesRole(r.role, userType)) {
+              pushUser({
+                id: `role_${r.id}`,
+                name: r.name || 'Member',
+                email: r.email || '—',
+                roleLabel: r.role || userType,
+                source: r.isPrimary ? 'Primary CS' : 'Active Member'
+              });
+            }
+          });
+
+          (invites || []).forEach(inv => {
+            if (matchesRole(inv.role, userType)) {
+              pushUser({
+                id: `inv_${inv.id}`,
+                name: (inv.email || '').split('@')[0] || 'Invited User',
+                email: inv.email || '—',
+                roleLabel: inv.role || userType,
+                source: `Invite (${inv.status || 'Pending'})`
+              });
+            }
+          });
+
+          if (userType === 'Account') {
+            (onboardingFormState?.billingSpocs || []).forEach(spoc => {
+              if ((spoc.name && spoc.name.trim()) || (spoc.email && spoc.email.trim())) {
+                pushUser({
+                  id: `spoc_${spoc.id}`,
+                  name: spoc.name || 'Billing SPOC',
+                  email: spoc.email || '—',
+                  roleLabel: spoc.department || 'Account / Billing',
+                  source: 'Billing SPOC'
+                });
+              }
+            });
+          }
+
+          return matched;
+        };
+
+        const currentTypeUsers = getUsersForType(selectedNotifUserType);
+        const currentPref = notifPrefsByType[selectedNotifUserType] || { selectedUserEmails: [], emailTypes: [] };
+
+        const savePrefs = (nextPrefs) => {
+          setNotifPrefsByType(nextPrefs);
+          try {
+            localStorage.setItem('division_notification_prefs_' + (division?.id || '1'), JSON.stringify(nextPrefs));
+          } catch (e) {}
+        };
+
+        const toggleUserSelection = (emailKey) => {
+          const prevSelected = currentPref.selectedUserEmails || [];
+          const nextSelected = prevSelected.includes(emailKey)
+            ? prevSelected.filter(e => e !== emailKey)
+            : [...prevSelected, emailKey];
+          savePrefs({
+            ...notifPrefsByType,
+            [selectedNotifUserType]: { ...currentPref, selectedUserEmails: nextSelected }
+          });
+        };
+
+        const toggleEmailNotifType = (notifType) => {
+          const prevTypes = currentPref.emailTypes || [];
+          const nextTypes = prevTypes.includes(notifType)
+            ? prevTypes.filter(t => t !== notifType)
+            : [...prevTypes, notifType];
+          savePrefs({
+            ...notifPrefsByType,
+            [selectedNotifUserType]: { ...currentPref, emailTypes: nextTypes }
+          });
+        };
+
+        const totalConfigured = Object.values(notifPrefsByType).reduce(
+          (sum, p) => sum + ((p?.emailTypes?.length || 0) > 0 ? 1 : 0),
+          0
+        );
+
+        return (
+          <div style={{ border: '1px solid #e2e8f0', borderRadius: '10px', overflow: 'hidden', marginBottom: '1rem', background: '#ffffff', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
+            <button
+              type="button"
+              onClick={() => setIsNotificationOpen(!isNotificationOpen)}
+              style={{
+                width: '100%',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                padding: '0.85rem 1.25rem',
+                background: isNotificationOpen ? '#f8fafc' : 'linear-gradient(90deg, #ffffff 80%, #fffbeb 100%)',
+                border: 'none',
+                cursor: 'pointer',
+                transition: 'all 0.15s ease'
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+                <i className='bx bx-bell' style={{ color: '#d97706', fontSize: '1.25rem' }}></i>
+                <span style={{ fontSize: '0.92rem', color: '#1e293b', fontWeight: '600' }}>Notification</span>
+                <span style={{ fontSize: '0.8rem', color: '#94a3b8' }}>• Select user type, view role users &amp; configure Invoice / Payment email alerts</span>
+              </div>
+              <div style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.55rem',
+                background: '#fffbeb',
+                padding: '0.35rem 0.85rem',
+                borderRadius: '8px',
+                border: '1px solid #fde68a',
+                color: '#b45309'
+              }}>
+                <span style={{ fontSize: '0.78rem', fontWeight: '600', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                  <i className='bx bx-envelope'></i>
+                  {totalConfigured} Role{totalConfigured === 1 ? '' : 's'} Configured
+                </span>
+                <i className={`bx ${isNotificationOpen ? 'bx-chevron-up' : 'bx-chevron-down'}`} style={{ fontSize: '1.2rem', color: '#d97706' }}></i>
+              </div>
+            </button>
+
+            {isNotificationOpen && (
+              <div style={{ padding: '1.25rem', background: 'white', borderTop: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.25rem', alignItems: 'start' }}>
+                  {/* 1. Select User Type */}
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: '600', color: '#334155', marginBottom: '0.45rem' }}>
+                      Select User Type
+                    </label>
+                    <select
+                      value={selectedNotifUserType}
+                      onChange={(e) => setSelectedNotifUserType(e.target.value)}
+                      style={{
+                        width: '100%',
+                        padding: '0.6rem 0.85rem',
+                        borderRadius: '8px',
+                        border: '1px solid #cbd5e1',
+                        fontSize: '0.9rem',
+                        color: '#0f172a',
+                        background: '#ffffff',
+                        fontWeight: '500',
+                        outline: 'none'
+                      }}
+                    >
+                      <option value="HT">HT</option>
+                      <option value="CS">CS</option>
+                      <option value="BD">BD</option>
+                      <option value="Account">Account</option>
+                    </select>
+                    <div style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '0.35rem' }}>
+                      Filter users added to this account under the selected role.
+                    </div>
+                  </div>
+
+                  {/* 2. Email Notification Multi-Select (Invoice & Payment) */}
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: '600', color: '#334155', marginBottom: '0.45rem' }}>
+                      Email Notification (Multi-Select)
+                    </label>
+                    <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+                      {['Invoice', 'Payment'].map(notifType => {
+                        const checked = (currentPref.emailTypes || []).includes(notifType);
+                        return (
+                          <label
+                            key={notifType}
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '0.5rem',
+                              padding: '0.55rem 0.95rem',
+                              borderRadius: '8px',
+                              border: checked ? '1.5px solid #2563eb' : '1px solid #cbd5e1',
+                              background: checked ? '#eff6ff' : '#f8fafc',
+                              color: checked ? '#1d4ed8' : '#475569',
+                              fontWeight: checked ? '600' : '500',
+                              fontSize: '0.86rem',
+                              cursor: 'pointer',
+                              userSelect: 'none',
+                              transition: 'all 0.15s ease'
+                            }}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => toggleEmailNotifType(notifType)}
+                              style={{ accentColor: '#2563eb', width: '15px', height: '15px', cursor: 'pointer' }}
+                            />
+                            <i className={`bx ${notifType === 'Invoice' ? 'bx-file-blank' : 'bx-money'}`}></i>
+                            {notifType}
+                          </label>
+                        );
+                      })}
+                    </div>
+                    <div style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '0.35rem' }}>
+                      Select which automated email notifications can be sent to <strong>{selectedNotifUserType}</strong> users.
+                    </div>
+                  </div>
+                </div>
+
+                {/* 3. Users Added in Account Against Selected Role */}
+                <div style={{ border: '1px solid #e2e8f0', borderRadius: '8px', overflow: 'hidden' }}>
+                  <div style={{ padding: '0.7rem 1rem', background: '#f8fafc', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span style={{ fontSize: '0.84rem', fontWeight: '600', color: '#1e293b' }}>
+                      Users in Account ({selectedNotifUserType}) — {currentTypeUsers.length}
+                    </span>
+                    <span style={{ fontSize: '0.75rem', color: '#64748b' }}>
+                      {(currentPref.selectedUserEmails || []).length} selected for {(currentPref.emailTypes || []).join(' & ') || 'no'} notifications
+                    </span>
+                  </div>
+
+                  {currentTypeUsers.length === 0 ? (
+                    <div style={{ padding: '1.5rem', textAlign: 'center', color: '#64748b', fontSize: '0.84rem' }}>
+                      No users added in this account under <strong>{selectedNotifUserType}</strong> yet. Add members in Access &amp; Roles or Billing SPOCs.
+                    </div>
+                  ) : (
+                    <div>
+                      {currentTypeUsers.map(u => {
+                        const emailKey = (u.email !== '—' ? u.email : u.name).toLowerCase();
+                        const isSelected = (currentPref.selectedUserEmails || []).includes(emailKey);
+                        return (
+                          <label
+                            key={u.id}
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              padding: '0.75rem 1rem',
+                              borderBottom: '1px solid #f1f5f9',
+                              cursor: 'pointer',
+                              background: isSelected ? '#f8fafc' : '#ffffff'
+                            }}
+                          >
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                              <input
+                                type="checkbox"
+                                checked={isSelected}
+                                onChange={() => toggleUserSelection(emailKey)}
+                                style={{ accentColor: '#2563eb', width: '16px', height: '16px', cursor: 'pointer' }}
+                              />
+                              <div style={{
+                                width: '32px',
+                                height: '32px',
+                                borderRadius: '50%',
+                                background: '#e0f2fe',
+                                color: '#0284c7',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                fontWeight: '700',
+                                fontSize: '0.82rem'
+                              }}>
+                                {(u.name || 'U').charAt(0).toUpperCase()}
+                              </div>
+                              <div>
+                                <div style={{ fontSize: '0.86rem', fontWeight: '600', color: '#0f172a' }}>{u.name}</div>
+                                <div style={{ fontSize: '0.77rem', color: '#64748b' }}>{u.email}</div>
+                              </div>
+                            </div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                              <span style={{ background: '#f1f5f9', color: '#475569', padding: '0.2rem 0.55rem', borderRadius: '999px', fontSize: '0.72rem', fontWeight: '600' }}>
+                                {u.roleLabel}
+                              </span>
+                              <span style={{ fontSize: '0.72rem', color: '#94a3b8' }}>{u.source}</span>
+                            </div>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      })()}
+
       <ViewOnboardingModal 
         isOpen={isViewModalOpen}
         onClose={() => setIsViewModalOpen(false)}

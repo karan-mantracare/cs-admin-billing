@@ -7,6 +7,7 @@ import {
   PILLAR_QUESTIONS,
   GENERAL_SUGGESTION_TAGS
 } from '../data/feedbackQuestions';
+import { logOrderActivity } from '../utils/orderLogsService';
 
 const SEED_FEEDBACK_SUBMISSIONS = [
   {
@@ -307,10 +308,11 @@ export default function CsFeedback() {
     return SEED_FEEDBACK_SUBMISSIONS;
   });
   const [selectedInspectItem, setSelectedInspectItem] = useState(null);
-  const [submissionsSearch, setSubmissionsSearch] = useState('');
-  const [selectedCompanyFilter, setSelectedCompanyFilter] = useState('All');
+  const [submissionsSearch, setSubmissionsSearch] = useState(searchParams.get('search') || '');
+  const [selectedCompanyFilter, setSelectedCompanyFilter] = useState(searchParams.get('company') || 'All');
+  const [selectedDivisionFilter, setSelectedDivisionFilter] = useState(searchParams.get('division') || 'All');
   const [selectedSentimentFilter, setSelectedSentimentFilter] = useState('All');
-  const [selectedStatusFilter, setSelectedStatusFilter] = useState('All');
+  const [selectedStatusFilter, setSelectedStatusFilter] = useState(searchParams.get('status') || 'All');
 
   // Modal and details states
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
@@ -1162,6 +1164,23 @@ export default function CsFeedback() {
       const updated = [newSubmission, ...existing];
       localStorage.setItem('mc_cs_feedback_submissions', JSON.stringify(updated));
       setSubmissionsList(updated);
+
+      const { score, text } = calculateFeedbackScore(ratings);
+      logOrderActivity({
+        clientName: clientDetails.company.trim(),
+        divisionName: clientDetails.selectedDivision || '',
+        actionType: 'Feedback Added',
+        summary: `Client feedback ${newSubmission.id} added for ${clientDetails.company.trim()} — Score: ${score > 0 ? `${score} / 5 (${text})` : 'Submitted'}`,
+        changes: [
+          { field: 'Feedback ID', from: '—', to: newSubmission.id },
+          { field: 'Score', from: '—', to: score > 0 ? `${score} / 5 (${text})` : 'Submitted' }
+        ],
+        metadata: { feedbackId: newSubmission.id },
+        actorOverride: {
+          name: clientDetails.name.trim() || 'Client',
+          role: clientDetails.designation || 'Client'
+        }
+      });
     } catch { }
 
     setSubmitted(true);
@@ -1477,7 +1496,16 @@ export default function CsFeedback() {
   const uniqueSubmissionCompanies = Array.from(new Set(submissionsList.map(s => s.clientDetails?.company).filter(Boolean)));
 
   const filteredSubmissions = submissionsList.filter(s => {
-    if (selectedCompanyFilter !== 'All' && s.clientDetails?.company !== selectedCompanyFilter) return false;
+    if (selectedCompanyFilter !== 'All') {
+      const sComp = (s.clientDetails?.company || '').toLowerCase().trim();
+      const fComp = selectedCompanyFilter.toLowerCase().trim();
+      if (sComp !== fComp && !sComp.includes(fComp) && !fComp.includes(sComp)) return false;
+    }
+    if (selectedDivisionFilter !== 'All') {
+      const sDiv = (s.clientDetails?.selectedDivision || '').toLowerCase().trim();
+      const fDiv = selectedDivisionFilter.toLowerCase().trim();
+      if (sDiv && sDiv !== fDiv && !sDiv.includes(fDiv) && !fDiv.includes(sDiv)) return false;
+    }
     if (selectedStatusFilter !== 'All' && (s.status || 'Submitted') !== selectedStatusFilter) return false;
 
     const { text } = calculateFeedbackScore(s.ratings);

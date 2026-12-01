@@ -75,12 +75,36 @@ export function numberToWords(num, currency = 'USD') {
 }
 
 export function BillingMessageContent({ payment, orderDetails, onCopy, copied, onUpdateRemarks }) {
+  const [storageTick, setStorageTick] = useState(0);
+  const [showDummyInvoice, setShowDummyInvoice] = useState(false);
+
+  useEffect(() => {
+    const bump = () => setStorageTick(t => t + 1);
+    window.addEventListener('storage', bump);
+    return () => window.removeEventListener('storage', bump);
+  }, []);
+
   // Resolve associated contract from division_contracts
   const contract = useMemo(() => {
     try {
       const contracts = JSON.parse(localStorage.getItem('division_contracts') || '[]');
       if (payment?.contractId) {
         const found = contracts.find(c => String(c.id) === String(payment.contractId));
+        if (found) return found;
+      }
+      if (payment?.orderId && payment.orderId !== 'Null' && payment?.clientBillingEntity) {
+        const found = contracts.find(c =>
+          String(c.orderId) === String(payment.orderId) &&
+          (c.companyName || '').toLowerCase().trim() === payment.clientBillingEntity.toLowerCase().trim()
+        );
+        if (found) return found;
+      }
+      if (payment?.clientBillingEntity) {
+        const entityLower = payment.clientBillingEntity.toLowerCase().trim();
+        const found = contracts.find(c =>
+          (c.companyName && c.companyName.toLowerCase().trim() === entityLower) ||
+          (c.companyEntities?.[0]?.companyName && c.companyEntities[0].companyName.toLowerCase().trim() === entityLower)
+        );
         if (found) return found;
       }
       if (payment?.contractName) {
@@ -105,7 +129,7 @@ export function BillingMessageContent({ payment, orderDetails, onCopy, copied, o
     } catch (e) {
       return null;
     }
-  }, [payment?.contractId, payment?.contractName, payment?.clientName, payment?.orderId]);
+  }, [payment?.contractId, payment?.contractName, payment?.clientBillingEntity, payment?.clientName, payment?.orderId, storageTick, showDummyInvoice]);
 
   const billing = orderDetails?.billingDetails || {};
 
@@ -214,7 +238,6 @@ export function BillingMessageContent({ payment, orderDetails, onCopy, copied, o
   const [remarks, setRemarks] = useState(payment?.remarks || contract?.remarks || defaultRemark);
   const [isEditingRemarks, setIsEditingRemarks] = useState(false);
   const [localCopied, setLocalCopied] = useState(false);
-  const [showDummyInvoice, setShowDummyInvoice] = useState(false);
 
   useEffect(() => {
     setRemarks(payment?.remarks || contract?.remarks || defaultRemark);
@@ -269,6 +292,7 @@ export function BillingMessageContent({ payment, orderDetails, onCopy, copied, o
       `Invoice Date               : ${invoiceDate}`,
       `Due By Date                : ${dueByDate}`,
       `Remarks                    : ${remarks || '—'}`,
+      `Invoice Remarks            : ${contract?.remarks || billing?.remarks || '—'}`,
       `Service Period             : ${servicePeriod}`,
       `Bill From / Bank           : ${billFrom} (${receivingBank})`,
       bankDetailsLink ? `Bank Details Link          : ${bankDetailsLink}` : null,
@@ -407,6 +431,7 @@ export function BillingMessageContent({ payment, orderDetails, onCopy, copied, o
           </div>
         </div>
 
+        <Row label="Invoice Remarks" value={contract?.remarks || billing?.remarks || '—'} />
         <Row label="Service Period" value={servicePeriod} />
         <Row label="Bill From / Bank" value={`${billFrom} • ${receivingBank}`} />
         <LastRow label="Bank Details" value={bankDetailsLink ? "View Details" : "—"} href={bankDetailsLink} />
@@ -868,7 +893,7 @@ export function BillingMessageContent({ payment, orderDetails, onCopy, copied, o
                     <tbody>
                       <tr style={{ borderBottom: '1px solid #f1f5f9' }}>
                         <td style={{ padding: '1rem 0 0.4rem 0', fontSize: '0.92rem', color: '#0f172a', fontWeight: '500' }}>
-                          Employee Assistance Program
+                          {contract?.remarks || billing?.remarks || 'Employee Assistance Program'}
                         </td>
                         <td style={{ padding: '1rem 0 0.4rem 0', fontSize: '0.92rem', color: '#0f172a', textAlign: 'center' }}>
                           1.00 Unit
@@ -889,7 +914,28 @@ export function BillingMessageContent({ payment, orderDetails, onCopy, copied, o
                   {/* Left Column: Period info & Payment Terms */}
                   <div style={{ maxWidth: '360px' }}>
                     <div style={{ fontSize: '0.88rem', fontStyle: 'italic', color: '#334155', marginBottom: '1.25rem' }}>
-                      Invoice for the period of {servicePeriod ? `${servicePeriod}` : '01-09-2026 to 30-11-2026'}
+                      {(() => {
+                        if (payment?.remarks && payment.remarks.trim()) return payment.remarks;
+                        const invDateStr = payment?.invoiceByDate || '';
+                        if (invDateStr && invDateStr !== '-') {
+                          const parts = invDateStr.split('-');
+                          let eomStr = invDateStr;
+                          if (parts.length === 3) {
+                            const y = parseInt(parts[0], 10);
+                            const m = parseInt(parts[1], 10);
+                            if (!isNaN(y) && !isNaN(m)) {
+                              const lastDay = new Date(y, m, 0).getDate();
+                              eomStr = `${y}-${String(m).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
+                            }
+                          }
+                          const isFirst = payment?.termIndex === 1 || payment?.installmentNumber === 1;
+                          const startRef = isFirst && (orderDetails?.planStart || contract?.planStartDate)
+                            ? (orderDetails?.planStart || contract?.planStartDate)
+                            : invDateStr;
+                          return `Invoice Duration for ${startRef} to ${eomStr}`;
+                        }
+                        return servicePeriod ? `Invoice for the period of ${servicePeriod}` : 'Invoice for the period of 01-09-2026 to 30-11-2026';
+                      })()}
                     </div>
 
                     <div style={{ fontSize: '0.88rem', color: '#0f172a', marginBottom: '1.5rem' }}>

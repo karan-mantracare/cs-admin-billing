@@ -8,6 +8,7 @@ import ConfirmModal from '../components/ConfirmModal';
 import PaymentScheduleModal from '../components/PaymentScheduleModal';
 import AddExpenseModal from '../components/AddExpenseModal';
 import ViewExpensesModal from '../components/ViewExpensesModal';
+import { logOrderActivity, diffObjects } from '../utils/orderLogsService';
 
 const Tooltip = ({ text, align = 'center' }) => {
   const [isVisible, setIsVisible] = useState(false);
@@ -308,6 +309,7 @@ function AddOrder() {
     setFormData(prev => ({
       ...prev,
       amount: totalUSD > 0 ? totalUSD.toFixed(2) : '',
+      planStart: primary?.planStartDate || prev.planStart,
       contractDetails: {
         ...prev.contractDetails,
         contracts: selected
@@ -763,6 +765,7 @@ function AddOrder() {
       if (isEditMode && effectiveOrderId) {
         targetOrderId = effectiveOrderId;
         targetOrderName = formData.orderName || standardOrderKey;
+        const prevOrder = orders.find(o => String(o.id) === String(targetOrderId));
         orders = orders.map(o => String(o.id) === String(targetOrderId) ? { 
           ...o, 
           ...formData, 
@@ -774,6 +777,24 @@ function AddOrder() {
           divisionName: resolvedDivisionName,
           division: resolvedDivisionName
         } : o);
+
+        const changes = diffObjects(prevOrder || {}, { ...formData, status: 'Draft' }, [
+          { key: 'plan', label: 'Plan' },
+          { key: 'status', label: 'Status' },
+          { key: 'planStart', label: 'Start Date' },
+          { key: 'planEnd', label: 'End Date' },
+          { key: 'employees', label: 'Employees' },
+          { key: 'amount', label: 'Amount' }
+        ]);
+        logOrderActivity({
+          orderId: targetOrderId,
+          clientName: resolvedClientName,
+          divisionName: resolvedDivisionName,
+          orderName: targetOrderName,
+          actionType: 'Order Draft Saved',
+          summary: changes.length > 0 ? `Updated draft order "${targetOrderName}"` : `Saved draft order "${targetOrderName}"`,
+          changes
+        });
       } else {
         targetOrderId = Date.now();
         targetOrderName = standardOrderKey;
@@ -790,6 +811,19 @@ function AddOrder() {
           sessionCount: formData.sessionCount || 0
         };
         orders.push(newDraftOrder);
+
+        logOrderActivity({
+          orderId: targetOrderId,
+          clientName: resolvedClientName,
+          divisionName: resolvedDivisionName,
+          orderName: targetOrderName,
+          actionType: 'Order Draft Saved',
+          summary: `Created draft order "${targetOrderName}" for ${resolvedClientName || 'Client'}`,
+          changes: [
+            { field: 'Status', from: '—', to: 'Draft' },
+            { field: 'Plan', from: '—', to: planName }
+          ]
+        });
 
         // Link any expenses added during this session to the new draft order
         const sessionExpenses = expenses.filter(e => e.orderId === tempSessionId);
@@ -863,15 +897,38 @@ function AddOrder() {
     let orders = saved ? JSON.parse(saved) : [];
 
     let targetOrderId;
+    const resolvedDivName = location.state?.divisionName || formData.divisionName || '';
+    const resolvedCliName = location.state?.clientName || formData.clientName || '';
+    const resolvedOrderLabel = `${resolvedDivName || 'Unknown'} | ${formData.planStart || 'Active'} - ${formData.plan || 'Standard'}`;
+
     if (isEditMode && effectiveOrderId) {
       targetOrderId = effectiveOrderId;
-      const wasDraft = orders.find(o => String(o.id) === String(targetOrderId))?.status === 'Draft';
+      const prevOrder = orders.find(o => String(o.id) === String(targetOrderId));
+      const wasDraft = prevOrder?.status === 'Draft';
       orders = orders.map(o => String(o.id) === String(targetOrderId) ? { 
         ...o, 
         ...formData, 
         id: targetOrderId, 
         status: 'Active' 
       } : o);
+
+      const changes = diffObjects(prevOrder || {}, { ...formData, status: 'Active' }, [
+        { key: 'plan', label: 'Plan' },
+        { key: 'status', label: 'Status' },
+        { key: 'planStart', label: 'Start Date' },
+        { key: 'planEnd', label: 'End Date' },
+        { key: 'employees', label: 'Employees' },
+        { key: 'amount', label: 'Amount' }
+      ]);
+      logOrderActivity({
+        orderId: targetOrderId,
+        clientName: resolvedCliName,
+        divisionName: resolvedDivName,
+        orderName: resolvedOrderLabel,
+        actionType: 'Order Updated',
+        summary: wasDraft ? `Published & activated order "${resolvedOrderLabel}"` : `Updated order "${resolvedOrderLabel}"`,
+        changes
+      });
       showToast(wasDraft ? 'Order Published & Activated!' : 'Order Updated!', 5000);
     } else {
       targetOrderId = Date.now();
@@ -879,12 +936,26 @@ function AddOrder() {
         ...formData, 
         id: targetOrderId, 
         status: 'Active',
-        divisionName: location.state?.divisionName || formData.divisionName || '',
-        clientName: location.state?.clientName || formData.clientName || '',
+        divisionName: resolvedDivName,
+        clientName: resolvedCliName,
         divisionId: location.state?.divisionId || formData.divisionId || searchParams.get('divisionId') || '',
         sessionCount: 0
       };
       orders.push(newOrder);
+
+      logOrderActivity({
+        orderId: targetOrderId,
+        clientName: resolvedCliName,
+        divisionName: resolvedDivName,
+        orderName: resolvedOrderLabel,
+        actionType: 'Order Created',
+        summary: `Created active order "${resolvedOrderLabel}" for ${resolvedCliName || 'Client'}`,
+        changes: [
+          { field: 'Status', from: '—', to: 'Active' },
+          { field: 'Plan', from: '—', to: formData.plan || 'Standard' },
+          { field: 'Contract Value', from: '—', to: `$${Number(formData.billingDetails?.amountInUSD || formData.amount || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}` }
+        ]
+      });
 
       // Link any expenses added during this session to the new order
       const sessionExpenses = expenses.filter(e => e.orderId === tempSessionId);

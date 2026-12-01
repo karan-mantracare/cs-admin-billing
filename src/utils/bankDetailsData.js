@@ -65,3 +65,41 @@ export const getBankDetailsLink = (billFrom, receivingBankName, currency) => {
   }
   return '';
 };
+
+const ALL_COMPANIES_ORDER = ['MCHI', 'MCC', 'MR UK', 'MCHPL', 'MRC UAE'];
+const ALL_BANKS_ORDER = ['AirWallex', 'ICICI', 'Wise', 'Mercury', 'ENBD'];
+
+/**
+ * Returns Bill From companies that support the given contract currency.
+ */
+export const getSupportedBillFromCompanies = (currency) => {
+  if (!currency) return ALL_COMPANIES_ORDER;
+  const curr = currency.toUpperCase().trim();
+  const matched = new Set(
+    bankData
+      .filter(r => r.currencies.some(c => c.toUpperCase() === curr))
+      .map(r => r.company)
+  );
+  if (matched.size === 0) return ALL_COMPANIES_ORDER;
+  return ALL_COMPANIES_ORDER.filter(c => matched.has(c)).concat(
+    Array.from(matched).filter(c => !ALL_COMPANIES_ORDER.includes(c))
+  );
+};
+
+/**
+ * Returns Receiving Bank Names that support the given contract currency (and optional Bill From company).
+ */
+export const getSupportedBanks = (currency, billFrom) => {
+  const curr = (currency || '').toUpperCase().trim();
+  const normCompany = (billFrom || '').toLowerCase().replace(/\s/g, '');
+  const filtered = bankData.filter(r => {
+    const currOk = !curr || r.currencies.some(c => c.toUpperCase() === curr);
+    const compOk = !normCompany || r.company.toLowerCase().replace(/\s/g, '') === normCompany;
+    return currOk && compOk;
+  });
+  const matched = new Set(filtered.map(r => r.bank));
+  if (matched.size === 0) return [];
+  return ALL_BANKS_ORDER.filter(b => matched.has(b)).concat(
+    Array.from(matched).filter(b => !ALL_BANKS_ORDER.includes(b))
+  );
+};

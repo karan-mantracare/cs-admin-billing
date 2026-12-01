@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { currenciesList, getBankDetailsLink } from '../utils/bankDetailsData';
+import { currenciesList, getBankDetailsLink, getSupportedBillFromCompanies, getSupportedBanks } from '../utils/bankDetailsData';
 
 const Tooltip = ({ text, align = 'center' }) => {
   const [isVisible, setIsVisible] = useState(false);
@@ -138,6 +138,7 @@ export default function ContractModal({
     billFrom: 'MCHI',
     receivingBankName: 'AirWallex',
     billingDate: new Date().toISOString().split('T')[0],
+    planStartDate: '',
     bankDetailsLink: getBankDetailsLink('MCHI', 'AirWallex', 'EUR'),
     remarks: ''
   });
@@ -293,6 +294,7 @@ export default function ContractModal({
           billFrom: initialData.billFrom || 'MCHI',
           receivingBankName: initialData.receivingBankName || 'AirWallex',
           billingDate: initialData.billingDate || new Date().toISOString().split('T')[0],
+          planStartDate: initialData.planStartDate || '',
           bankDetailsLink: initialData.bankDetailsLink || '',
           remarks: initialData.remarks || ''
         });
@@ -312,6 +314,7 @@ export default function ContractModal({
           billFrom: 'MCHI',
           receivingBankName: 'AirWallex',
           billingDate: defaultDate,
+          planStartDate: '',
           bankDetailsLink: getBankDetailsLink('MCHI', 'AirWallex', 'EUR'),
           remarks: ''
         });
@@ -322,11 +325,36 @@ export default function ContractModal({
     }
   }, [isOpen, divisionId, initialData]);
 
+  const supportedBillFromOptions = getSupportedBillFromCompanies(formData.contractCurrency);
+  const supportedBankOptions = getSupportedBanks(formData.contractCurrency, formData.billFrom);
+
+  // Auto-select valid Bill From & Receiving Bank when currency or billFrom changes
+  useEffect(() => {
+    if (!isOpen) return;
+    const validCompanies = getSupportedBillFromCompanies(formData.contractCurrency);
+    let nextBillFrom = formData.billFrom;
+    if (!validCompanies.includes(nextBillFrom)) {
+      nextBillFrom = validCompanies[0] || '';
+    }
+    const validBanks = getSupportedBanks(formData.contractCurrency, nextBillFrom);
+    let nextBank = formData.receivingBankName;
+    if (!validBanks.includes(nextBank)) {
+      nextBank = validBanks[0] || '';
+    }
+    if (nextBillFrom !== formData.billFrom || nextBank !== formData.receivingBankName) {
+      setFormData(prev => ({
+        ...prev,
+        billFrom: nextBillFrom,
+        receivingBankName: nextBank
+      }));
+    }
+  }, [isOpen, formData.contractCurrency, formData.billFrom, formData.receivingBankName]);
+
   // Recalculate bank link whenever Bill From, Receiving Bank or Currency changes
   useEffect(() => {
     if (formData.billFrom && formData.receivingBankName) {
       const link = getBankDetailsLink(formData.billFrom, formData.receivingBankName, formData.contractCurrency);
-      if (link) {
+      if (link !== undefined) {
         setFormData(prev => ({ ...prev, bankDetailsLink: link }));
       }
     }
@@ -474,7 +502,8 @@ export default function ContractModal({
     if (!formData.paymentDueDays) newErrors.paymentDueDays = 'Payment Due Days is required';
     if (!formData.billFrom) newErrors.billFrom = 'Bill From is required';
     if (!formData.receivingBankName) newErrors.receivingBankName = 'Receiving Bank Name is required';
-    if (!formData.billingDate) newErrors.billingDate = 'Billing Date is required';
+    if (!formData.billingDate) newErrors.billingDate = 'Billing Start Date is required';
+    if (!formData.planStartDate) newErrors.planStartDate = 'Plan Start Date is required';
     if (!formData.bankDetailsLink) newErrors.bankDetailsLink = 'Bank Details link is required';
 
     // Validate taxAdjustments: Details mandatory if Tax, Deduction, or Adjustment is selected, and disallow negative values
@@ -552,6 +581,7 @@ export default function ContractModal({
       billFrom: formData.billFrom,
       receivingBankName: formData.receivingBankName,
       billingDate: formData.billingDate,
+      planStartDate: formData.planStartDate,
       bankDetailsLink: formData.bankDetailsLink,
       taxAdjustments: cleanTaxAdjustments,
       remarks: formData.remarks,
@@ -1125,11 +1155,9 @@ export default function ContractModal({
                   style={{ ...inputStyle, borderColor: errors.billFrom ? '#ef4444' : '#cbd5e1' }}
                 >
                   <option value="" disabled hidden>Select Company</option>
-                  <option value="MCHI">MCHI</option>
-                  <option value="MCC">MCC</option>
-                  <option value="MR UK">MR UK</option>
-                  <option value="MCHPL">MCHPL</option>
-                  <option value="MRC UAE">MRC UAE</option>
+                  {supportedBillFromOptions.map(comp => (
+                    <option key={comp} value={comp}>{comp}</option>
+                  ))}
                 </select>
                 {errors.billFrom && <span style={{ color: '#ef4444', fontSize: '0.75rem' }}>{errors.billFrom}</span>}
               </div>
@@ -1147,21 +1175,19 @@ export default function ContractModal({
                   style={{ ...inputStyle, borderColor: errors.receivingBankName ? '#ef4444' : '#cbd5e1' }}
                 >
                   <option value="" disabled hidden>Select Bank</option>
-                  <option value="AirWallex">AirWallex</option>
-                  <option value="ICICI">ICICI</option>
-                  <option value="Wise">Wise</option>
-                  <option value="Mercury">Mercury</option>
-                  <option value="ENBD">ENBD</option>
+                  {supportedBankOptions.map(bank => (
+                    <option key={bank} value={bank}>{bank}</option>
+                  ))}
                 </select>
                 {errors.receivingBankName && <span style={{ color: '#ef4444', fontSize: '0.75rem' }}>{errors.receivingBankName}</span>}
               </div>
             </div>
 
-            {/* Row 5: Billing Date & Bank Details link */}
+            {/* Row 5: Billing Start Date & Bank Details link */}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
               <div>
                 <label style={labelStyle}>
-                  Billing Date <span style={{ color: '#ef4444' }}>*</span> 
+                  Billing Start Date <span style={{ color: '#ef4444' }}>*</span> 
                   <Tooltip text="Date when the billing will be issued." align="left" />
                 </label>
                 <input
@@ -1220,6 +1246,26 @@ export default function ContractModal({
                 </div>
                 {errors.bankDetailsLink && <span style={{ color: '#ef4444', fontSize: '0.75rem' }}>{errors.bankDetailsLink}</span>}
               </div>
+            </div>
+
+            {/* Row 6: Plan Start Date */}
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+              <div>
+                <label style={labelStyle}>
+                  Plan Start Date <span style={{ color: '#ef4444' }}>*</span>
+                  <Tooltip text="Plan start date auto-populated into Orders when this Division Contract is selected." align="left" />
+                </label>
+                <input
+                  type="date"
+                  name="planStartDate"
+                  disabled={isReadOnly}
+                  value={formData.planStartDate}
+                  onChange={handleInputChange}
+                  style={{ ...inputStyle, borderColor: errors.planStartDate ? '#ef4444' : '#cbd5e1' }}
+                />
+                {errors.planStartDate && <span style={{ color: '#ef4444', fontSize: '0.75rem' }}>{errors.planStartDate}</span>}
+              </div>
+              <div></div>
             </div>
 
             {/* Taxes & Adjustment Details Section */}
@@ -1503,7 +1549,7 @@ export default function ContractModal({
             {/* Remarks (Invoice Notes) */}
             <div style={{ marginTop: '0.85rem' }}>
               <label style={labelStyle}>
-                Remarks <span style={{ color: '#94a3b8', fontSize: '0.75rem', fontWeight: '400' }}>(Appears on invoice & billing details)</span>
+                Invoice Remarks <span style={{ color: '#94a3b8', fontSize: '0.75rem', fontWeight: '400' }}>(Appears on invoice & billing details)</span>
               </label>
               <textarea
                 name="remarks"

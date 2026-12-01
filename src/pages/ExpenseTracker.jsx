@@ -3,6 +3,8 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useGlobal } from '../context/GlobalContext';
 import { getPrimaryCS } from '../utils/roleUtils';
 import HealthScoreDropdown from '../components/HealthScoreDropdown';
+import OrderLogsModal from '../components/OrderLogsModal';
+import { logOrderActivity } from '../utils/orderLogsService';
 
 function ExpenseTracker() {
   const navigate = useNavigate();
@@ -160,12 +162,74 @@ function ExpenseTracker() {
     };
   });
 
+  const [activeLogRow, setActiveLogRow] = useState(null);
+  const [feedbackSubmissions, setFeedbackSubmissions] = useState(() => {
+    try {
+      const stored = localStorage.getItem('mc_cs_feedback_submissions');
+      return stored ? JSON.parse(stored) : [];
+    } catch (e) {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    const reloadFeedback = () => {
+      try {
+        const stored = localStorage.getItem('mc_cs_feedback_submissions');
+        setFeedbackSubmissions(stored ? JSON.parse(stored) : []);
+      } catch (e) {}
+    };
+    window.addEventListener('storage', reloadFeedback);
+    window.addEventListener('cs-feedback-updated', reloadFeedback);
+    return () => {
+      window.removeEventListener('storage', reloadFeedback);
+      window.removeEventListener('cs-feedback-updated', reloadFeedback);
+    };
+  }, []);
+
+  const getFeedbackCountForRow = (exp) => {
+    if (!Array.isArray(feedbackSubmissions) || feedbackSubmissions.length === 0) return 0;
+    const rowClient = (exp.clientName || '').toLowerCase().trim();
+    const rowDiv = (exp.division || '').toLowerCase().trim();
+    return feedbackSubmissions.filter(sub => {
+      if (!sub || !sub.clientDetails) return false;
+      const isSubmitted = sub.status === 'Submitted' || (sub.ratings && Object.keys(sub.ratings).length > 0);
+      if (!isSubmitted) return false;
+      const subComp = (sub.clientDetails.company || '').toLowerCase().trim();
+      const subDiv = (sub.clientDetails.selectedDivision || '').toLowerCase().trim();
+      const clientMatches = rowClient && subComp && (subComp === rowClient || subComp.includes(rowClient) || rowClient.includes(subComp));
+      const divMatches = !subDiv || !rowDiv || subDiv === rowDiv || subDiv.includes(rowDiv) || rowDiv.includes(subDiv);
+      return clientMatches && divMatches;
+    }).length;
+  };
+
   const handleHealthScoreChange = (id, newScore) => {
+    const expRow = expenses.find(e => e.id === id);
+    const prevScore = healthScores[id] || (() => {
+      if (!expRow) return '—';
+      const net = expRow.totalReceived - expRow.totalSessionCost - expRow.otherCost;
+      const margin = expRow.totalReceived > 0 ? (net / expRow.totalReceived) * 100 : 0;
+      return margin > 40 ? 'Healthy' : (margin >= 11 ? 'Moderate' : 'Risky');
+    })();
+
     setHealthScores(prev => {
       const updated = { ...prev, [id]: newScore };
       localStorage.setItem('client_pl_health_scores', JSON.stringify(updated));
       return updated;
     });
+
+    if (prevScore !== newScore) {
+      logOrderActivity({
+        orderId: expRow?.rawOrderId || String(id).replace(/^order_/, ''),
+        expId: id,
+        clientName: expRow?.clientName || '',
+        divisionName: expRow?.division || '',
+        orderName: expRow?.orderName || '',
+        actionType: 'Health Score Changed',
+        summary: `Health Score changed from "${prevScore}" to "${newScore}"`,
+        changes: [{ field: 'Health Score', from: prevScore, to: newScore }]
+      });
+    }
   };
 
   const getHealthStyle = (score) => {
@@ -404,6 +468,8 @@ function ExpenseTracker() {
               <th className="text-right" onClick={() => requestSort('otherCost')} style={{ cursor: 'pointer' }}>OTHER COST {getSortIcon('otherCost')}</th>
               <th className="text-right" onClick={() => requestSort('netRevenue')} style={{ cursor: 'pointer' }}>NET REVENUE {getSortIcon('netRevenue')}</th>
               <th className="text-center" onClick={() => requestSort('healthScore')} style={{ cursor: 'pointer' }}>HEALTH SCORE {getSortIcon('healthScore')}</th>
+              <th className="text-center" style={{ width: '75px' }}>LOGS</th>
+              <th className="text-center" style={{ width: '90px' }}>FEEDBACK</th>
             </tr>
           </thead>
           <tbody>
@@ -570,12 +636,77 @@ function ExpenseTracker() {
                       openUpwards={index >= paginatedExpenses.length - 2 && paginatedExpenses.length > 2}
                     />
                   </td>
+
+                  {/* Logs View Icon */}
+                  <td className="text-center">
+                    <button
+                      type="button"
+                      onClick={() => setActiveLogRow(exp)}
+                      title="View Activity & Change Logs"
+                      style={{
+                        background: '#f8fafc',
+                        border: '1px solid #cbd5e1',
+                        color: '#0284c7',
+                        borderRadius: '6px',
+                        width: '32px',
+                        height: '30px',
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        transition: 'all 0.15s ease',
+                        fontSize: '1.1rem'
+                      }}
+                      onMouseEnter={(e) => {
+                        e.currentTarget.style.background = '#e0f2fe';
+                        e.currentTarget.style.borderColor = '#0284c7';
+                      }}
+                      onMouseLeave={(e) => {
+                        e.currentTarget.style.background = '#f8fafc';
+                        e.currentTarget.style.borderColor = '#cbd5e1';
+                      }}
+                    >
+                      <i className='bx bx-show'></i>
+                    </button>
+                  </td>
+
+                  {/* Feedback Count (Hyperlinked to Feedback Table in New Tab) */}
+                  <td className="text-center">
+                    {(() => {
+                      const fbCount = getFeedbackCountForRow(exp);
+                      const fbUrl = `/cs/feedback?company=${encodeURIComponent(exp.clientName || '')}&division=${encodeURIComponent(exp.division || '')}&status=Submitted`;
+                      return (
+                        <a
+                          href={fbUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title={`View ${fbCount} feedback submission(s) for ${exp.clientName} (${exp.division})`}
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '0.3rem',
+                            color: fbCount > 0 ? '#0284c7' : '#64748b',
+                            fontWeight: '700',
+                            textDecoration: 'underline',
+                            textUnderlineOffset: '2px',
+                            fontSize: '0.9rem',
+                            padding: '0.2rem 0.45rem',
+                            borderRadius: '6px',
+                            background: fbCount > 0 ? '#f0f9ff' : 'transparent'
+                          }}
+                        >
+                          <span>{fbCount}</span>
+                          <i className='bx bx-link-external' style={{ fontSize: '0.8rem' }}></i>
+                        </a>
+                      );
+                    })()}
+                  </td>
                 </tr>
               );
             })}
             {filteredExpenses.length === 0 && (
               <tr>
-                <td colSpan="16" style={{ textAlign: 'center', padding: '2rem' }}>No expense records found</td>
+                <td colSpan="18" style={{ textAlign: 'center', padding: '2rem' }}>No expense records found</td>
               </tr>
             )}
           </tbody>
@@ -627,6 +758,13 @@ function ExpenseTracker() {
           </div>
         )}
       </div>
+
+      {/* Order Activity & Change Logs Modal */}
+      <OrderLogsModal
+        isOpen={activeLogRow !== null}
+        onClose={() => setActiveLogRow(null)}
+        expRow={activeLogRow}
+      />
     </main>
   );
 }

@@ -16,6 +16,7 @@ import {
   sendScheduleNotification,
   sendInvoiceEditedNotification
 } from '../utils/notificationService';
+import { logOrderActivity, diffObjects } from '../utils/orderLogsService';
 
 const DEFAULT_BILLING_COLUMNS = [
   { id: 'clientName', label: 'Client Name' },
@@ -35,6 +36,77 @@ const DEFAULT_BILLING_COLUMNS = [
   { id: 'overdueDays', label: 'Status' },
   { id: 'actions', label: 'Actions' }
 ];
+
+// Layman-friendly floating tooltip that never clips inside overflow containers
+function ArTooltip({ text }) {
+  const [coords, setCoords] = useState(null);
+  const iconRef = useRef(null);
+
+  const show = () => {
+    if (!iconRef.current) return;
+    const rect = iconRef.current.getBoundingClientRect();
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const openUp = spaceBelow < 110;
+    const left = Math.min(Math.max(12, rect.left + rect.width / 2 - 115), window.innerWidth - 242);
+    setCoords({
+      top: openUp ? rect.top - 8 : rect.bottom + 8,
+      left,
+      openUp
+    });
+  };
+
+  const hide = () => setCoords(null);
+
+  return (
+    <span
+      ref={iconRef}
+      onMouseEnter={show}
+      onMouseLeave={hide}
+      onClick={(e) => {
+        e.stopPropagation();
+        coords ? hide() : show();
+      }}
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        color: '#64748b',
+        cursor: 'help',
+        marginLeft: '0.25rem',
+        verticalAlign: 'middle'
+      }}
+    >
+      <i className='bx bx-info-circle' style={{ fontSize: '0.88rem' }}></i>
+      {coords && (
+        <div
+          style={{
+            position: 'fixed',
+            top: `${coords.top}px`,
+            left: `${coords.left}px`,
+            transform: coords.openUp ? 'translateY(-100%)' : 'none',
+            width: '230px',
+            background: '#0f172a',
+            color: '#f8fafc',
+            padding: '0.55rem 0.75rem',
+            borderRadius: '8px',
+            fontSize: '0.76rem',
+            fontWeight: '400',
+            lineHeight: '1.45',
+            textTransform: 'none',
+            letterSpacing: 'normal',
+            textAlign: 'left',
+            boxShadow: '0 10px 25px rgba(15, 23, 42, 0.25)',
+            zIndex: 9999,
+            pointerEvents: 'none',
+            whiteSpace: 'normal'
+          }}
+        >
+          {text}
+        </div>
+      )}
+    </span>
+  );
+}
 // Custom Multi-Select Dropdown Component
 function MultiSelectDropdown({ options, selected, onChange, placeholder }) {
   const [isOpen, setIsOpen] = useState(false);
@@ -638,7 +710,8 @@ function ClientPayments() {
     exchangedAmount: '',
     receivedBank: '',
     isTdsDeducted: false,
-    tdsAmount: ''
+    tdsAmount: '',
+    utrNumber: ''
   });
   const [showPastPayments, setShowPastPayments] = useState(false);
   const [editingRecordId, setEditingRecordId] = useState(null);
@@ -646,6 +719,7 @@ function ClientPayments() {
   // Editable Remarks State for Payment Records
   const [editingRemarksRowId, setEditingRemarksRowId] = useState(null);
   const [editingRemarksValue, setEditingRemarksValue] = useState('');
+  const [showArGuide, setShowArGuide] = useState(false);
 
   const handleSaveRemarks = (recordId) => {
     setPaymentRecords(prev => prev.map((r, idx) => {
@@ -894,10 +968,34 @@ function ClientPayments() {
   const toBeBilled = filteredPayments.filter(p => resolvePaymentStatus(p) === 'To be raised').reduce((sum, p) => sum + (Number(p.amountDueUsd) || 0), 0);
 
   const handleSaveEdit = (updatedPayment) => {
+    const oldPayment = payments.find(p => p.id === updatedPayment.id);
     try {
       sendInvoiceEditedNotification(updatedPayment, 'Invoice details, schedule terms, or remarks updated');
     } catch (e) {
       console.error('Failed to dispatch invoice edited notification', e);
+    }
+    try {
+      const changes = diffObjects(oldPayment || {}, updatedPayment, [
+        { key: 'amountDue', label: 'Amount Due' },
+        { key: 'currency', label: 'Currency' },
+        { key: 'invoiceByDate', label: 'Invoice By Date' },
+        { key: 'dueByDate', label: 'Due By Date' },
+        { key: 'invoiceNumber', label: 'Invoice Number' },
+        { key: 'invoiceDate', label: 'Invoice Date' },
+        { key: 'remarks', label: 'Remarks' },
+        { key: 'status', label: 'Status' }
+      ]);
+      logOrderActivity({
+        orderId: updatedPayment.orderId,
+        clientName: updatedPayment.clientName,
+        orderName: updatedPayment.orderName,
+        actionType: 'Invoice Updated',
+        summary: `Updated invoice ${updatedPayment.invoiceNumber || updatedPayment.id} (${updatedPayment.clientName || 'Client'})`,
+        changes,
+        metadata: { paymentId: updatedPayment.id }
+      });
+    } catch (e) {
+      console.error('Failed to log invoice edit', e);
     }
     setPayments(prev => {
       if (updatedPayment.contractId) {
@@ -941,6 +1039,20 @@ function ClientPayments() {
   };
 
   const handleDeletePayment = (paymentId) => {
+    const target = payments.find(p => p.id === paymentId);
+    if (target) {
+      try {
+        logOrderActivity({
+          orderId: target.orderId,
+          clientName: target.clientName,
+          orderName: target.orderName,
+          actionType: 'Invoice Deleted',
+          summary: `Deleted invoice schedule row ${target.invoiceNumber || target.id} (${target.currency || 'USD'} ${Number(target.amountDue || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })})`,
+          changes: [{ field: 'Status', from: target.status || 'Scheduled', to: 'Deleted' }],
+          metadata: { paymentId }
+        });
+      } catch (e) {}
+    }
     setPayments(prev => prev.filter(p => p.id !== paymentId));
     setEditingPaymentId(null);
   };
@@ -949,7 +1061,30 @@ function ClientPayments() {
     <main className="main-content" style={{ paddingTop: '1rem', overflowX: 'hidden' }}>
       <div className="page-header" style={{ display: 'flex', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '1rem' }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', flex: 1, maxWidth: '500px' }}>
-          <h1 style={{ margin: 0, fontSize: '1.4rem' }}>Accounts Receivable</h1>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
+            <h1 style={{ margin: 0, fontSize: '1.4rem' }}>Accounts Receivable</h1>
+            <button
+              type="button"
+              onClick={() => setShowArGuide(prev => !prev)}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.3rem',
+                padding: '0.25rem 0.65rem',
+                borderRadius: '9999px',
+                fontSize: '0.76rem',
+                fontWeight: '600',
+                cursor: 'pointer',
+                border: showArGuide ? '1px solid #0284c7' : '1px solid #cbd5e1',
+                background: showArGuide ? '#e0f2fe' : '#f8fafc',
+                color: showArGuide ? '#0369a1' : '#475569'
+              }}
+              title="Open plain-English guide to Accounts Receivable"
+            >
+              <i className='bx bx-help-circle' style={{ fontSize: '0.95rem' }}></i>
+              {showArGuide ? 'Hide Guide' : 'Quick Guide'}
+            </button>
+          </div>
           
           <div className="table-toolbar" style={{ margin: 0 }}>
             <UniversalFilter 
@@ -977,21 +1112,69 @@ function ClientPayments() {
 
         <div style={{ display: 'flex', gap: '0', background: '#fff', borderRadius: 'var(--radius-md)', boxShadow: 'var(--shadow-sm)', border: '1px solid var(--border-color)', overflow: 'hidden' }}>
           {[
-            { label: 'Total Billed', value: totalBilled, color: 'var(--blue)', icon: 'bx-receipt' },
-            { label: 'Total Received', value: totalReceived, color: 'var(--green)', icon: 'bx-check-circle' },
-            { label: 'Total Overdue', value: totalOverdue, color: 'var(--red)', icon: 'bx-error-circle' },
-            { label: 'To Be Billed', value: toBeBilled, color: '#f59e0b', icon: 'bx-time' },
+            { label: 'Total Billed', value: totalBilled, color: 'var(--blue)', icon: 'bx-receipt', tip: 'Total USD value of invoices that have already been raised/sent to clients.' },
+            { label: 'Total Received', value: totalReceived, color: 'var(--green)', icon: 'bx-check-circle', tip: 'Total USD money actually received from clients across all recorded payments.' },
+            { label: 'Total Overdue', value: totalOverdue, color: 'var(--red)', icon: 'bx-error-circle', tip: 'Total unpaid USD amount whose Due By Date has already passed.' },
+            { label: 'To Be Billed', value: toBeBilled, color: '#f59e0b', icon: 'bx-time', tip: 'Scheduled USD amount where the invoice has not been raised/uploaded yet.' },
           ].map((stat, i, arr) => (
             <div key={stat.label} style={{ display: 'flex', flexDirection: 'column', padding: '0.75rem 1.25rem', borderRight: i < arr.length - 1 ? '1px solid var(--border-color)' : 'none' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', marginBottom: '0.2rem' }}>
                 <i className={`bx ${stat.icon}`} style={{ fontSize: '0.9rem', color: stat.color }}></i>
                 <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px', whiteSpace: 'nowrap' }}>{stat.label}</span>
+                <ArTooltip text={stat.tip} />
               </div>
               <strong style={{ fontSize: '1.05rem', color: stat.color }}>${Number(stat.value || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}</strong>
             </div>
           ))}
         </div>
       </div>
+
+      {/* Layman-Friendly Quick Guide Panel */}
+      {showArGuide && (
+        <div style={{
+          background: '#f8fafc',
+          border: '1px solid #cbd5e1',
+          borderRadius: '10px',
+          padding: '1rem 1.25rem',
+          marginBottom: '1.25rem',
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+          gap: '1rem'
+        }}>
+          <div>
+            <div style={{ fontWeight: '700', fontSize: '0.84rem', color: '#0f172a', marginBottom: '0.25rem', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+              <i className='bx bx-calendar-plus' style={{ color: '#0284c7' }}></i> 1. Schedule Invoices
+            </div>
+            <div style={{ fontSize: '0.78rem', color: '#475569', lineHeight: '1.45' }}>
+              Use <strong>Add Schedule</strong> or <strong>+ Add Row</strong> to plan when each client should be billed and how much is due.
+            </div>
+          </div>
+          <div>
+            <div style={{ fontWeight: '700', fontSize: '0.84rem', color: '#0f172a', marginBottom: '0.25rem', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+              <i className='bx bx-file-blank' style={{ color: '#2563eb' }}></i> 2. Raise &amp; Upload Invoice
+            </div>
+            <div style={{ fontSize: '0.78rem', color: '#475569', lineHeight: '1.45' }}>
+              Click the <strong>Upload / File</strong> icon in Actions to copy the billing message, preview a dummy invoice, or upload the raised invoice PDF &amp; number.
+            </div>
+          </div>
+          <div>
+            <div style={{ fontWeight: '700', fontSize: '0.84rem', color: '#0f172a', marginBottom: '0.25rem', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+              <i className='bx bx-money' style={{ color: '#059669' }}></i> 3. Record Payment &amp; UTR
+            </div>
+            <div style={{ fontSize: '0.78rem', color: '#475569', lineHeight: '1.45' }}>
+              Click the <strong>Add Payment</strong> ($) icon when money arrives. Enter the payment date, bank, amount, UTR reference, and any TDS deducted.
+            </div>
+          </div>
+          <div>
+            <div style={{ fontWeight: '700', fontSize: '0.84rem', color: '#0f172a', marginBottom: '0.25rem', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+              <i className='bx bx-info-circle' style={{ color: '#d97706' }}></i> 4. Understand Statuses
+            </div>
+            <div style={{ fontSize: '0.78rem', color: '#475569', lineHeight: '1.45' }}>
+              <strong>To be raised:</strong> Not billed yet • <strong>Payment pending:</strong> Billed, awaiting money • <strong>Partial:</strong> Part paid • <strong>Received:</strong> Fully paid.
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Tabs and Controls */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #cbd5e1', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '0.5rem' }}>
@@ -1012,6 +1195,7 @@ function ClientPayments() {
           >
             <i className='bx bx-table'></i>
             Billing and Payment
+            <ArTooltip text="Shows all scheduled and raised client invoices, amounts due, and current payment status." />
             <span style={{ background: activeTab === 'billing' ? '#0ea5e9' : '#e2e8f0', color: activeTab === 'billing' ? 'white' : '#64748b', borderRadius: '10px', padding: '0.1rem 0.5rem', fontSize: '0.72rem', fontWeight: '700' }}>{payments.length}</span>
           </button>
           <button 
@@ -1030,6 +1214,7 @@ function ClientPayments() {
           >
             <i className='bx bx-money-withdraw'></i>
             Payment Records
+            <ArTooltip text="A transaction-by-transaction log of every payment and TDS deduction received from clients." />
             <span style={{ background: activeTab === 'records' ? '#0ea5e9' : '#e2e8f0', color: activeTab === 'records' ? 'white' : '#64748b', borderRadius: '10px', padding: '0.1rem 0.5rem', fontSize: '0.72rem', fontWeight: '700' }}>{paymentRecords.length}</span>
           </button>
         </div>
@@ -1246,22 +1431,22 @@ function ClientPayments() {
         <table className="data-table" style={{ minWidth: '1600px' }}>
           <thead>
             <tr>
-              {visibleColumns.includes('clientName') && <th>CLIENT NAME</th>}
-              {visibleColumns.includes('orderId') && <th>ORDER ID</th>}
-              {visibleColumns.includes('csResponsible') && <th>CS RESPONSIBLE</th>}
-              {visibleColumns.includes('billingCompany') && <th>BILLING COMPANY</th>}
-              {visibleColumns.includes('amountDueUsd') && <th>AMOUNT DUE $</th>}
-              {visibleColumns.includes('amountDue') && <th>AMOUNT DUE</th>}
-              {visibleColumns.includes('taxAmount') && <th>ADJUSTMENT AMOUNT</th>}
-              {visibleColumns.includes('currency') && <th>CURRENCY</th>}
-              {visibleColumns.includes('invoiceByDate') && <th>INVOICE BY DATE</th>}
-              {visibleColumns.includes('dueByDate') && <th>DUE BY DATE</th>}
-              {visibleColumns.includes('invoiceDate') && <th>INVOICE DATE</th>}
-              {visibleColumns.includes('invoiceLink') && <th>INVOICE LINK</th>}
-              {visibleColumns.includes('totalPaid') && <th>TOTAL PAID $</th>}
-              {visibleColumns.includes('dueAmount') && <th>DUE (AMOUNT)</th>}
-              {visibleColumns.includes('overdueDays') && <th>STATUS</th>}
-              {visibleColumns.includes('actions') && <th style={{ minWidth: '140px' }}>ACTIONS</th>}
+              {visibleColumns.includes('clientName') && <th>CLIENT NAME <ArTooltip text="The corporate client company being billed." /></th>}
+              {visibleColumns.includes('orderId') && <th>ORDER ID <ArTooltip text="Unique ID of the client order linked to this invoice. Click to open order details." /></th>}
+              {visibleColumns.includes('csResponsible') && <th>CS RESPONSIBLE <ArTooltip text="Primary Customer Success owner managing this client account." /></th>}
+              {visibleColumns.includes('billingCompany') && <th>BILLING COMPANY <ArTooltip text="Internal entity or client billing entity name on the invoice." /></th>}
+              {visibleColumns.includes('amountDueUsd') && <th>AMOUNT DUE $ <ArTooltip text="Base invoice amount converted into US Dollars (USD) before adjustments." /></th>}
+              {visibleColumns.includes('amountDue') && <th>AMOUNT DUE <ArTooltip text="Original invoice amount in the client's contract currency." /></th>}
+              {visibleColumns.includes('taxAmount') && <th>ADJUSTMENT AMOUNT <ArTooltip text="Taxes (GST/VAT), discounts, or extra charges applied to the base amount. Click info icon for breakdown." /></th>}
+              {visibleColumns.includes('currency') && <th>CURRENCY <ArTooltip text="Currency in which this invoice is billed (e.g., USD, EUR, INR, AED)." /></th>}
+              {visibleColumns.includes('invoiceByDate') && <th>INVOICE BY DATE <ArTooltip text="Planned date by when the invoice should be raised and sent to the client." /></th>}
+              {visibleColumns.includes('dueByDate') && <th>DUE BY DATE <ArTooltip text="Final deadline by when the client is expected to pay this invoice." /></th>}
+              {visibleColumns.includes('invoiceDate') && <th>INVOICE DATE <ArTooltip text="Actual date on which the invoice was officially raised/uploaded." /></th>}
+              {visibleColumns.includes('invoiceLink') && <th>INVOICE LINK <ArTooltip text="Uploaded invoice PDF filename or document link." /></th>}
+              {visibleColumns.includes('totalPaid') && <th>TOTAL PAID $ <ArTooltip text="Total USD amount already received against this invoice so far." /></th>}
+              {visibleColumns.includes('dueAmount') && <th>DUE (AMOUNT) <ArTooltip text="Remaining unpaid balance in USD still owed by the client." /></th>}
+              {visibleColumns.includes('overdueDays') && <th>STATUS <ArTooltip text="Current state: To be raised, Payment pending, Partial, or Received (plus overdue days if late)." /></th>}
+              {visibleColumns.includes('actions') && <th style={{ minWidth: '140px' }}>ACTIONS <ArTooltip text="Manage/upload invoice, record payment, edit schedule details, or view notifications & comments." /></th>}
             </tr>
           </thead>
           <tbody>
@@ -1577,17 +1762,17 @@ function ClientPayments() {
         <table className="data-table" style={{ minWidth: '1200px' }}>
           <thead>
             <tr>
-              <th>ENTRY DATE</th>
-              <th>PAYMENT DATE</th>
-              <th>RECEIVED BANK</th>
-              <th>INVOICE NUMBER</th>
-              <th>ORDER ID</th>
-              <th>INVOICE ID</th>
-              <th>AMOUNT</th>
-              <th>CURRENCY</th>
-              <th>AMOUNT IN USD</th>
-              <th style={{ minWidth: '180px' }}>REMARKS</th>
-              <th style={{ minWidth: '150px', textAlign: 'center' }}>ACTION</th>
+              <th>ENTRY DATE <ArTooltip text="Date when this payment record was entered into the system." /></th>
+              <th>PAYMENT DATE <ArTooltip text="Actual date on which the client transferred the money." /></th>
+              <th>RECEIVED BANK <ArTooltip text="Bank account where the client's payment was received (or TDS deduction)." /></th>
+              <th>INVOICE NUMBER <ArTooltip text="Invoice number or document associated with this payment." /></th>
+              <th>ORDER ID <ArTooltip text="Order ID linked to this payment. Click to open the order." /></th>
+              <th>INVOICE ID <ArTooltip text="Internal schedule/invoice line ID for tracking." /></th>
+              <th>AMOUNT <ArTooltip text="Amount received in the payment's original currency." /></th>
+              <th>CURRENCY <ArTooltip text="Currency in which the client paid." /></th>
+              <th>AMOUNT IN USD <ArTooltip text="Converted US Dollar value of this payment." /></th>
+              <th style={{ minWidth: '180px' }}>REMARKS <ArTooltip text="Notes about this payment (e.g., TDS/Withholding Tax or bank reference). Click pencil to edit." /></th>
+              <th style={{ minWidth: '150px', textAlign: 'center' }}>ACTION <ArTooltip text="Request a change or deletion for this recorded payment." /></th>
             </tr>
           </thead>
           <tbody>
@@ -1972,8 +2157,9 @@ function ClientPayments() {
                     {/* Row 1: Invoice Number | Invoice Date */}
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
                       <div>
-                        <label style={{ display: 'block', marginBottom: '0.4rem', fontSize: '0.82rem', fontWeight: '600', color: '#475569', letterSpacing: '0.02em' }}>
-                          Invoice Number <span style={{ color: '#ef4444' }}>*</span>
+                        <label style={{ display: 'flex', alignItems: 'center', marginBottom: '0.4rem', fontSize: '0.82rem', fontWeight: '600', color: '#475569', letterSpacing: '0.02em' }}>
+                          <span>Invoice Number <span style={{ color: '#ef4444' }}>*</span></span>
+                          <ArTooltip text="Official invoice number from your accounting system (e.g. INV-2026-001)." />
                         </label>
                         <input 
                           type="text" 
@@ -1987,8 +2173,9 @@ function ClientPayments() {
                         {invoiceErrors.invoiceNumber && <p style={{ margin: '0.3rem 0 0', fontSize: '0.75rem', color: '#ef4444' }}>{invoiceErrors.invoiceNumber}</p>}
                       </div>
                       <div>
-                        <label style={{ display: 'block', marginBottom: '0.4rem', fontSize: '0.82rem', fontWeight: '600', color: '#475569', letterSpacing: '0.02em' }}>
-                          Invoice Date <span style={{ color: '#ef4444' }}>*</span>
+                        <label style={{ display: 'flex', alignItems: 'center', marginBottom: '0.4rem', fontSize: '0.82rem', fontWeight: '600', color: '#475569', letterSpacing: '0.02em' }}>
+                          <span>Invoice Date <span style={{ color: '#ef4444' }}>*</span></span>
+                          <ArTooltip text="The date printed on the raised invoice." />
                         </label>
                         <input 
                           type="date" 
@@ -2005,8 +2192,9 @@ function ClientPayments() {
                     {/* Row 2: Invoice Document | Choose File */}
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
                       <div>
-                        <label style={{ display: 'block', marginBottom: '0.4rem', fontSize: '0.82rem', fontWeight: '600', color: '#475569', letterSpacing: '0.02em' }}>
-                          Invoice Document
+                        <label style={{ display: 'flex', alignItems: 'center', marginBottom: '0.4rem', fontSize: '0.82rem', fontWeight: '600', color: '#475569', letterSpacing: '0.02em' }}>
+                          <span>Invoice Document</span>
+                          <ArTooltip text="Paste a document link/URL or let it auto-fill when you choose a PDF file." />
                         </label>
                         <input 
                           type="text" 
@@ -2019,8 +2207,9 @@ function ClientPayments() {
                         />
                       </div>
                       <div>
-                        <label style={{ display: 'block', marginBottom: '0.4rem', fontSize: '0.82rem', fontWeight: '600', color: '#475569', letterSpacing: '0.02em' }}>
-                          Choose File <span style={{ color: '#94a3b8', fontWeight: '500' }}>(PDF)</span>
+                        <label style={{ display: 'flex', alignItems: 'center', marginBottom: '0.4rem', fontSize: '0.82rem', fontWeight: '600', color: '#475569', letterSpacing: '0.02em' }}>
+                          <span>Choose File <span style={{ color: '#94a3b8', fontWeight: '500' }}>(PDF)</span></span>
+                          <ArTooltip text="Select the raised invoice PDF from your computer to attach." />
                         </label>
                         <input 
                           type="file" 
@@ -2073,6 +2262,25 @@ function ClientPayments() {
                             console.error('Failed to dispatch new invoice notification', e);
                           }
 
+                          try {
+                            logOrderActivity({
+                              orderId: updatedPayment.orderId,
+                              clientName: updatedPayment.clientName,
+                              orderName: updatedPayment.orderName,
+                              actionType: 'Invoice Uploaded',
+                              summary: `Raised/uploaded invoice ${invoiceForm.invoiceNumber} (${updatedPayment.currency || 'USD'} ${Number(updatedPayment.amountDue || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })})`,
+                              changes: [
+                                { field: 'Invoice Number', from: p.invoiceNumber || '—', to: invoiceForm.invoiceNumber },
+                                { field: 'Invoice Date', from: p.invoiceDate || '—', to: invoiceForm.invoiceDate },
+                                { field: 'Document', from: p.invoiceLink || '—', to: finalDoc },
+                                { field: 'Status', from: p.status || 'To be raised', to: updatedPayment.status }
+                              ],
+                              metadata: { paymentId: updatedPayment.id }
+                            });
+                          } catch (e) {
+                            console.error('Failed to log invoice upload', e);
+                          }
+
                           return updatedPayment;
                         }
                         return p;
@@ -2120,13 +2328,16 @@ function ClientPayments() {
             }} onClick={(e) => e.stopPropagation()}>
               <div style={{ background: 'linear-gradient(135deg, #059669, #10b981)', padding: '1rem 1.25rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <h2 style={{ margin: 0, fontSize: '1rem', color: 'white', fontWeight: '700', display: 'flex', alignItems: 'center', gap: '0.4rem' }}><i className='bx bx-money'></i> {editingRecordId ? 'Edit Payment' : 'Add Payment'}</h2>
-                <button onClick={() => { setActivePaymentId(null); setPaymentForm({ paymentDate: '', amount: '', isChangeCurrency: false, changedCurrency: 'USD', exchangedAmount: '', receivedBank: '', isTdsDeducted: false, tdsAmount: '' }); setEditingRecordId(null); }} style={{ background: 'rgba(255,255,255,0.2)', border: 'none', color: 'white', borderRadius: '6px', width: '28px', height: '28px', cursor: 'pointer', fontSize: '1rem', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>×</button>
+                <button onClick={() => { setActivePaymentId(null); setPaymentForm({ paymentDate: '', amount: '', isChangeCurrency: false, changedCurrency: 'USD', exchangedAmount: '', receivedBank: '', isTdsDeducted: false, tdsAmount: '', utrNumber: '' }); setEditingRecordId(null); }} style={{ background: 'rgba(255,255,255,0.2)', border: 'none', color: 'white', borderRadius: '6px', width: '28px', height: '28px', cursor: 'pointer', fontSize: '1rem', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>×</button>
               </div>
               <div style={{ padding: '1.25rem', overflowY: 'auto' }}>
               
               <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '1rem', marginBottom: '1.5rem' }}>
                 <div>
-                  <label style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.85rem', fontWeight: '600', color: '#475569' }}>Payment Date</label>
+                  <label style={{ display: 'flex', alignItems: 'center', marginBottom: '0.5rem', fontSize: '0.85rem', fontWeight: '600', color: '#475569' }}>
+                    <span>Payment Date</span>
+                    <ArTooltip text="The date the money was received in your bank account." />
+                  </label>
                   <input 
                     type="date" 
                     style={{ width: '100%', padding: '0.6rem 0.75rem', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.9rem', color: '#0f172a', boxSizing: 'border-box' }} 
@@ -2135,7 +2346,10 @@ function ClientPayments() {
                   />
                 </div>
                 <div>
-                  <label style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.85rem', fontWeight: '600', color: '#475569' }}>Received Bank</label>
+                  <label style={{ display: 'flex', alignItems: 'center', marginBottom: '0.5rem', fontSize: '0.85rem', fontWeight: '600', color: '#475569' }}>
+                    <span>Received Bank</span>
+                    <ArTooltip text="Which company bank account received this payment." />
+                  </label>
                   <select 
                     style={{ width: '100%', padding: '0.6rem 0.75rem', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.9rem', color: '#0f172a', boxSizing: 'border-box', backgroundColor: 'white' }} 
                     value={paymentForm.receivedBank}
@@ -2153,7 +2367,10 @@ function ClientPayments() {
                 {!paymentForm.isChangeCurrency ? (
                   <>
                     <div>
-                      <label style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.85rem', fontWeight: '600', color: '#475569' }}>Amount ({targetRow.currency})</label>
+                      <label style={{ display: 'flex', alignItems: 'center', marginBottom: '0.5rem', fontSize: '0.85rem', fontWeight: '600', color: '#475569' }}>
+                        <span>Amount ({targetRow.currency})</span>
+                        <ArTooltip text="How much money the client paid in the invoice currency." />
+                      </label>
                       <input 
                         type="number" 
                         placeholder="e.g. 1500" 
@@ -2164,13 +2381,16 @@ function ClientPayments() {
                     </div>
                     {paymentForm.amount && !isNaN(Number(paymentForm.amount)) && (
                       <div>
-                        <label style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.85rem', fontWeight: '600', color: '#475569' }}>Amount (USD)</label>
+                        <label style={{ display: 'flex', alignItems: 'center', marginBottom: '0.5rem', fontSize: '0.85rem', fontWeight: '600', color: '#475569' }}>
+                          <span>Amount (USD)</span>
+                          <ArTooltip text="Automatic USD equivalent used to update your total received and balance due." />
+                        </label>
                         <div style={{ padding: '0.6rem 0.75rem', borderRadius: '6px', border: '1px solid #cbd5e1', background: '#f8fafc', fontSize: '0.9rem', color: '#0f172a', boxSizing: 'border-box', fontWeight: '500' }}>
                           ${(Number(paymentForm.amount) * (targetRow.amountDueUsd / targetRow.amountDue) || Number(paymentForm.amount)).toFixed(2)}
                         </div>
                       </div>
                     )}
-                    <div style={{ textAlign: 'left' }}>
+                    <div style={{ textAlign: 'left', display: 'flex', alignItems: 'center' }}>
                       <button style={{ background: 'none', border: 'none', color: '#0ea5e9', cursor: 'pointer', fontSize: '0.85rem', fontWeight: '600', padding: 0 }} onClick={() => {
                         const exchangeRate = targetRow.amountDue > 0 ? (targetRow.amountDueUsd / targetRow.amountDue) : 1;
                         const num = Number(paymentForm.amount);
@@ -2185,6 +2405,7 @@ function ClientPayments() {
                           exchangedAmount: autoEx
                         }));
                       }}>Change Currency</button>
+                      <ArTooltip text="Click if the client paid in a different currency than the invoice currency." />
                     </div>
                   </>
                 ) : (
@@ -2276,6 +2497,21 @@ function ClientPayments() {
                     </div>
                   </>
                 )}
+
+                {/* Enter UTR Number */}
+                <div>
+                  <label style={{ display: 'flex', alignItems: 'center', marginBottom: '0.5rem', fontSize: '0.85rem', fontWeight: '600', color: '#475569' }}>
+                    <span>Enter UTR Number</span>
+                    <ArTooltip text="Unique Transaction Reference: a unique bank or payment app code to track a money transfer." />
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. UTR1234567890"
+                    style={{ width: '100%', padding: '0.6rem 0.75rem', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.9rem', color: '#0f172a', boxSizing: 'border-box' }}
+                    value={paymentForm.utrNumber || ''}
+                    onChange={(e) => setPaymentForm(prev => ({ ...prev, utrNumber: e.target.value }))}
+                  />
+                </div>
               </div>
 
               {/* TDS / Withholding Tax Deducted Section */}
@@ -2292,6 +2528,7 @@ function ClientPayments() {
                     style={{ width: '16px', height: '16px', accentColor: '#059669', cursor: 'pointer' }}
                   />
                   <span>TDS / Withholding tax Deducted</span>
+                  <ArTooltip text="Check this if the client deducted tax (TDS / Withholding Tax) before paying you." />
                 </label>
 
                 {paymentForm.isTdsDeducted && (
@@ -2351,7 +2588,8 @@ function ClientPayments() {
                                   exchangedAmount: pp.baseDeductAmount || pp.amount,
                                   receivedBank: pp.receivedBank || '',
                                   isTdsDeducted: isTds,
-                                  tdsAmount: isTds ? pp.amount : ''
+                                  tdsAmount: isTds ? pp.amount : '',
+                                  utrNumber: pp.utrNumber || ''
                                 });
                               }}></i>
                               <i className='bx bx-trash' style={{ cursor: 'pointer', color: '#ef4444', fontSize: '1.1rem' }} onClick={() => {
@@ -2496,6 +2734,7 @@ function ClientPayments() {
                     amount: amountVal,
                     currency: payCurrency,
                     receivedBank: paymentForm.receivedBank || '-',
+                    utrNumber: (paymentForm.utrNumber || '').trim(),
                     baseDeductAmount: Number(baseDeductAmount.toFixed(2)),
                     amountInUSD: Number(amountInUSD.toFixed(2)),
                     remarks: isEditing ? (oldRecord.remarks || '') : ''
@@ -2548,6 +2787,29 @@ function ClientPayments() {
                     console.error('Failed to dispatch payment notification', e);
                   }
 
+                  try {
+                    const invLabel = targetRow.invoiceNumber || targetRow.invoiceLink || targetRow.id;
+                    const newTotalPaidPreview = (targetRow.totalPaid || 0) - oldDeductAmountUsd + totalPaidThisTx;
+                    logOrderActivity({
+                      orderId: targetRow.orderId,
+                      clientName: targetRow.clientName,
+                      orderName: targetRow.orderName,
+                      actionType: isEditing ? 'Payment Updated' : 'Payment Received',
+                      summary: `${isEditing ? 'Updated payment' : 'Received payment'} of ${payCurrency} ${amountVal.toLocaleString('en-US', { maximumFractionDigits: 2 })} ($${totalPaidThisTx.toLocaleString('en-US', { maximumFractionDigits: 2 })} USD${tdsVal > 0 ? ` incl. TDS ${tdsVal}` : ''}) for invoice ${invLabel} via ${paymentForm.receivedBank || 'Company Account'}`,
+                      changes: [
+                        { field: 'Total Paid (USD)', from: `$${Number(targetRow.totalPaid || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}`, to: `$${Number(newTotalPaidPreview).toLocaleString('en-US', { maximumFractionDigits: 2 })}` },
+                        { field: 'Payment Date', from: oldRecord?.paymentDate || '—', to: paymentForm.paymentDate || '—' },
+                        { field: 'Received Bank', from: oldRecord?.receivedBank || '—', to: paymentForm.receivedBank || 'Company Account' }
+                      ],
+                      metadata: {
+                        paymentId: targetRow.id,
+                        recordId: newRecord?.id || tdsRecord?.id || editingRecordId
+                      }
+                    });
+                  } catch (e) {
+                    console.error('Failed to log payment activity', e);
+                  }
+
                   // Update Row
                   setPayments(prev => prev.map(p => {
                     if (p.id === activePaymentId) {
@@ -2580,7 +2842,7 @@ function ClientPayments() {
                   }));
                   
                   setActivePaymentId(null);
-                  setPaymentForm({ paymentDate: '', amount: '', isChangeCurrency: false, changedCurrency: 'USD', exchangedAmount: '', receivedBank: '', isTdsDeducted: false, tdsAmount: '' });
+                  setPaymentForm({ paymentDate: '', amount: '', isChangeCurrency: false, changedCurrency: 'USD', exchangedAmount: '', receivedBank: '', isTdsDeducted: false, tdsAmount: '', utrNumber: '' });
                   setShowPastPayments(false);
                   setEditingRecordId(null);
                 }}
@@ -2616,6 +2878,23 @@ function ClientPayments() {
               });
             } catch (e) {
               console.error('Failed to dispatch schedule notification', e);
+            }
+            try {
+              const totalScheduledUsd = invoices.reduce((s, inv) => s + (Number(inv.amountDueUsd) || 0), 0);
+              logOrderActivity({
+                orderId: selectedOrder?.id || invoices[0]?.orderId || '',
+                clientName: formData.corporate || selectedOrder?.clientName || invoices[0]?.clientName || '',
+                divisionName: selectedOrder?.divisionName || formData.division || '',
+                orderName: selectedOrder?.orderName || invoices[0]?.orderName || '',
+                actionType: 'Invoice Schedule Created',
+                summary: `Created ${invoices.length} invoice installment(s) (${formData.paymentCadence || 'Scheduled Cadence'}) totaling $${totalScheduledUsd.toLocaleString('en-US', { maximumFractionDigits: 2 })} USD`,
+                changes: [
+                  { field: 'Installments', from: '0', to: String(invoices.length) },
+                  { field: 'Scheduled Total', from: '$0.00', to: `$${totalScheduledUsd.toLocaleString('en-US', { maximumFractionDigits: 2 })}` }
+                ]
+              });
+            } catch (e) {
+              console.error('Failed to log schedule creation', e);
             }
             return;
           }
@@ -2689,6 +2968,23 @@ function ClientPayments() {
             });
           } catch (e) {
             console.error('Failed to dispatch schedule notification', e);
+          }
+          try {
+            const totalScheduledUsd = newRows.reduce((s, r) => s + (Number(r.amountDueUsd) || 0), 0);
+            logOrderActivity({
+              orderId: selectedOrder?.id || '',
+              clientName: formData.corporate || selectedOrder?.clientName || '',
+              divisionName: selectedOrder?.divisionName || formData.division || '',
+              orderName: selectedOrder?.orderName || '',
+              actionType: 'Invoice Schedule Created',
+              summary: `Created ${terms} invoice installment(s) (${formData.paymentCadence || 'Monthly'}) totaling $${totalScheduledUsd.toLocaleString('en-US', { maximumFractionDigits: 2 })} USD`,
+              changes: [
+                { field: 'Installments', from: '0', to: String(terms) },
+                { field: 'Scheduled Total', from: '$0.00', to: `$${totalScheduledUsd.toLocaleString('en-US', { maximumFractionDigits: 2 })}` }
+              ]
+            });
+          } catch (e) {
+            console.error('Failed to log schedule creation', e);
           }
         }} 
       />

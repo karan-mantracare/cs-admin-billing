@@ -64,6 +64,40 @@ function EditPaymentModal({ isOpen, onClose, payment, onSave, onDelete }) {
 
       const isNull = !payment.orderId || payment.orderId === 'Null' || payment.orderId === 'null';
 
+      const computePrefillRemark = () => {
+        if (payment.remarks && payment.remarks.trim()) return payment.remarks;
+        const invDateStr = payment.invoiceByDate || '';
+        if (!invDateStr || invDateStr === '-') return '';
+        const parts = invDateStr.split('-');
+        let eomStr = invDateStr;
+        if (parts.length === 3) {
+          const y = parseInt(parts[0], 10);
+          const m = parseInt(parts[1], 10);
+          if (!isNaN(y) && !isNaN(m)) {
+            const lastDay = new Date(y, m, 0).getDate();
+            eomStr = `${y}-${String(m).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
+          }
+        }
+        let isFirstInvoice = payment.termIndex === 1 || payment.installmentNumber === 1;
+        let planStartStr = '';
+        try {
+          if (!isNull) {
+            const allPayments = JSON.parse(localStorage.getItem('client_payments') || '[]');
+            const orderPayments = allPayments
+              .filter(p => p && String(p.orderId) === String(payment.orderId))
+              .sort((a, b) => (a.invoiceByDate || '').localeCompare(b.invoiceByDate || ''));
+            if (orderPayments.length > 0) {
+              isFirstInvoice = String(orderPayments[0].id) === String(payment.id);
+            }
+            const orders = JSON.parse(localStorage.getItem('division_orders') || '[]');
+            const ord = orders.find(o => String(o.id) === String(payment.orderId));
+            planStartStr = ord?.planStart || '';
+          }
+        } catch (e) {}
+        const startRef = isFirstInvoice && planStartStr ? planStartStr : invDateStr;
+        return `Invoice Duration for ${startRef} to ${eomStr}`;
+      };
+
       setFormData({
         clientName: payment.clientName || payment.corporate || '',
         orderId: isNull ? 'Null' : String(payment.orderId),
@@ -73,7 +107,7 @@ function EditPaymentModal({ isOpen, onClose, payment, onSave, onDelete }) {
         currency: payment.currency || 'USD',
         billingCompany: payment.billingCompany || '',
         clientBillingEntity: payment.clientBillingEntity || payment.billingCompany || '',
-        remarks: payment.remarks || ''
+        remarks: computePrefillRemark()
       });
     }
   }, [isOpen, payment]);

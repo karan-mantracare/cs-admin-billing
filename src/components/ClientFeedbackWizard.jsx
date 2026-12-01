@@ -5,6 +5,7 @@ import {
   PILLAR_QUESTIONS,
   GENERAL_SUGGESTION_TAGS
 } from '../data/feedbackQuestions';
+import { logOrderActivity } from '../utils/orderLogsService';
 
 // 4 clean steps: Starting directly on the questions!
 // 5 steps: Starting with Page 1 HR Details, then evaluation questions & review
@@ -182,6 +183,29 @@ export default function ClientFeedbackWizard({ onClose, onSuccess, initialData =
       localStorage.setItem('mc_cs_feedback_submissions', JSON.stringify(updatedList));
       window.dispatchEvent(new Event('storage'));
       window.dispatchEvent(new CustomEvent('cs-feedback-updated', { detail: recordToSave }));
+
+      const scoreMap = { 'Very satisfied': 5, 'Satisfied': 4, 'Neutral': 3, 'Dissatisfied': 2, 'Very dissatisfied': 1 };
+      let totalScore = 0;
+      let scoreCount = 0;
+      Object.values(ratings || {}).forEach(v => {
+        if (scoreMap[v]) { totalScore += scoreMap[v]; scoreCount++; }
+      });
+      const avgRating = scoreCount > 0 ? `${(totalScore / scoreCount).toFixed(1)} / 5` : 'Submitted';
+      logOrderActivity({
+        clientName: companyName.trim(),
+        divisionName: respondent.division || '',
+        actionType: 'Feedback Added',
+        summary: `Client feedback ${targetSubId} submitted by ${recordToSave.clientDetails.name} (${companyName.trim()}) — Rating: ${avgRating}`,
+        changes: [
+          { field: 'Feedback ID', from: '—', to: targetSubId },
+          { field: 'Rating', from: '—', to: avgRating }
+        ],
+        metadata: { feedbackId: targetSubId },
+        actorOverride: {
+          name: recordToSave.clientDetails.name || 'Client',
+          role: recordToSave.clientDetails.designation || 'HR'
+        }
+      });
     } catch (err) {
       console.error('Failed to save feedback submission:', err);
     }
