@@ -1,5 +1,12 @@
 import React, { createContext, useState, useContext, useEffect } from 'react';
-import { ensureDemoEntries } from '../utils/demoSeedService';
+import {
+  ensureDemoEntries,
+  DEMO_CLIENT,
+  DEMO_EVENTS,
+  DEMO_EXPENSE,
+  DEMO_ORDER,
+  DEMO_CONTRACT
+} from '../utils/demoSeedService';
 
 export const GlobalContext = createContext();
 
@@ -7,11 +14,11 @@ export function useGlobal() {
   return useContext(GlobalContext);
 }
 
-const defaultEvents = [];
+const defaultEvents = DEMO_EVENTS;
 
-const defaultExpenses = [];
+const defaultExpenses = [DEMO_EXPENSE];
 
-const defaultClients = [];
+const defaultClients = [DEMO_CLIENT];
 
 export function GlobalProvider({ children }) {
   ensureDemoEntries();
@@ -44,28 +51,30 @@ export function GlobalProvider({ children }) {
   }, [clients]);
 
   const resetData = () => {
-    localStorage.removeItem('cs-admin-events');
-    localStorage.removeItem('cs-admin-expenses');
-    localStorage.removeItem('cs-admin-clients');
-    localStorage.removeItem('division_orders');
+    localStorage.setItem('cs-admin-events', JSON.stringify(defaultEvents));
+    localStorage.setItem('cs-admin-expenses', JSON.stringify(defaultExpenses));
+    localStorage.setItem('cs-admin-clients', JSON.stringify(defaultClients));
+    localStorage.setItem('division_orders', JSON.stringify([DEMO_ORDER]));
+    localStorage.setItem('division_contracts', JSON.stringify([DEMO_CONTRACT]));
     setEvents(defaultEvents);
     setExpenses(defaultExpenses);
     setClients(defaultClients);
   };
 
   const resetEvents = () => {
-    localStorage.removeItem('cs-admin-events');
+    localStorage.setItem('cs-admin-events', JSON.stringify(defaultEvents));
     setEvents(defaultEvents);
   };
 
   const resetExpenses = () => {
-    localStorage.removeItem('cs-admin-expenses');
+    localStorage.setItem('cs-admin-expenses', JSON.stringify(defaultExpenses));
     setExpenses(defaultExpenses);
   };
 
   const resetClients = () => {
-    localStorage.removeItem('cs-admin-clients');
-    localStorage.removeItem('division_orders');
+    localStorage.setItem('cs-admin-clients', JSON.stringify(defaultClients));
+    localStorage.setItem('division_orders', JSON.stringify([DEMO_ORDER]));
+    localStorage.setItem('division_contracts', JSON.stringify([DEMO_CONTRACT]));
     setClients(defaultClients);
   };
 

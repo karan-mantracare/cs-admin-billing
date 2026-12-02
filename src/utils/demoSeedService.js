@@ -2,7 +2,7 @@ import { getEhrForms, saveEhrForms } from './ehrFormsData';
 
 const SEED_FLAG = 'demo_ai_seed_v1';
 
-const DEMO_CLIENT = {
+export const DEMO_CLIENT = {
   id: 900001,
   name: 'Comp Demo AI Entry',
   companyName: 'Comp Demo AI Entry',
@@ -23,7 +23,7 @@ const DEMO_CLIENT = {
   ]
 };
 
-const DEMO_CONTRACT = {
+export const DEMO_CONTRACT = {
   id: 'cont-demo-ai-1',
   divisionId: '900002',
   orderId: '900003',
@@ -44,7 +44,7 @@ const DEMO_CONTRACT = {
   status: 'Active'
 };
 
-const DEMO_ORDER = {
+export const DEMO_ORDER = {
   id: '900003',
   clientId: 900001,
   clientName: 'Comp Demo AI Entry',
@@ -78,7 +78,7 @@ const DEMO_ORDER = {
   }
 };
 
-const DEMO_EVENTS = [
+export const DEMO_EVENTS = [
   {
     id: 900004,
     date: '2026-12-05',
@@ -119,7 +119,7 @@ const DEMO_EVENTS = [
   }
 ];
 
-const DEMO_EXPENSE = {
+export const DEMO_EXPENSE = {
   id: 900006,
   date: '2026-12-02',
   clientName: 'Comp Demo AI Entry',
