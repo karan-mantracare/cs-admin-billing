@@ -55,9 +55,11 @@ A complete reference of all tooltips implemented across **Add Order** and **Clie
 | :--- | :--- |
 | **Employee list restriction** | Only the employees added in the Invite list can access the program. |
 | **Auto invite** | Users signing up with a matching domain or invite list see an option to join the program. |
-| **Enforce OTP verification** | Require users to enter an OTP when logging into the dashboard. |
+| **Enforce OTP verification** | Shows a banner at the top to activate MFA. |
 | **Sign up verification** | Require OTP verification of email/phone when employees sign up with this order's code. |
 | **Enrollment fields** | Selected fields will be required when users sign up for the program. |
+| **Connect Forms** | Connect intake or consent forms from EHR Forms to this order. |
+| **Select Form** | The fields in this form will be used as filters in the dashboard. |
 
 ---
 

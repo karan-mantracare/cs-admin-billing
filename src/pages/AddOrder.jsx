@@ -9,6 +9,7 @@ import PaymentScheduleModal from '../components/PaymentScheduleModal';
 import AddExpenseModal from '../components/AddExpenseModal';
 import ViewExpensesModal from '../components/ViewExpensesModal';
 import { logOrderActivity, diffObjects } from '../utils/orderLogsService';
+import { getEhrForms } from '../utils/ehrFormsData';
 
 const Tooltip = ({ text, align = 'center' }) => {
   const [isVisible, setIsVisible] = useState(false);
@@ -113,12 +114,14 @@ const normalizeMultiValue = (val, options) => {
   return val.split(',').map(s => s.trim()).filter(Boolean);
 };
 
-const SearchableMultiSelect = ({ options, value, onChange, placeholder, allLabel }) => {
+const SearchableMultiSelect = ({ options, value, onChange, placeholder, allLabel, singleSelect = false }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [search, setSearch] = useState('');
   const containerRef = useRef(null);
 
-  const selected = normalizeMultiValue(value, options);
+  const selected = singleSelect
+    ? (value ? [value] : [])
+    : normalizeMultiValue(value, options);
 
   useEffect(() => {
     const handleClickOutside = (e) => {
@@ -141,6 +144,11 @@ const SearchableMultiSelect = ({ options, value, onChange, placeholder, allLabel
   };
 
   const toggleOption = (opt) => {
+    if (singleSelect) {
+      onChange(opt);
+      setIsOpen(false);
+      return;
+    }
     if (selected.includes(opt)) {
       onChange(selected.filter(item => item !== opt));
     } else {
@@ -150,7 +158,7 @@ const SearchableMultiSelect = ({ options, value, onChange, placeholder, allLabel
 
   const clearAll = (e) => {
     e.stopPropagation();
-    onChange([]);
+    onChange(singleSelect ? '' : []);
   };
 
   const displayLabel = () => {
@@ -234,47 +242,54 @@ const SearchableMultiSelect = ({ options, value, onChange, placeholder, allLabel
             />
           </div>
 
-          <label
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.5rem',
-              padding: '0.35rem 0.4rem',
-              fontSize: '0.88rem',
-              color: '#0f172a',
-              cursor: 'pointer',
-              borderRadius: '4px'
-            }}
-          >
-            <input
-              type="checkbox"
-              checked={allSelected}
-              onChange={toggleSelectAll}
-              style={{ accentColor: '#2563eb', width: '15px', height: '15px', cursor: 'pointer' }}
-            />
-            <span>Select all</span>
-          </label>
-
-          {filteredOptions.map(opt => (
+          {!singleSelect && (
             <label
-              key={opt}
               style={{
                 display: 'flex',
                 alignItems: 'center',
                 gap: '0.5rem',
                 padding: '0.35rem 0.4rem',
                 fontSize: '0.88rem',
-                color: '#1e293b',
+                color: '#0f172a',
                 cursor: 'pointer',
                 borderRadius: '4px'
               }}
             >
               <input
                 type="checkbox"
-                checked={selected.includes(opt)}
-                onChange={() => toggleOption(opt)}
+                checked={allSelected}
+                onChange={toggleSelectAll}
                 style={{ accentColor: '#2563eb', width: '15px', height: '15px', cursor: 'pointer' }}
               />
+              <span>Select all</span>
+            </label>
+          )}
+
+          {filteredOptions.map(opt => (
+            <label
+              key={opt}
+              onClick={singleSelect ? () => toggleOption(opt) : undefined}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.5rem',
+                padding: '0.4rem 0.5rem',
+                fontSize: '0.88rem',
+                color: selected.includes(opt) && singleSelect ? '#1d4ed8' : '#1e293b',
+                fontWeight: selected.includes(opt) && singleSelect ? '600' : '400',
+                background: selected.includes(opt) && singleSelect ? '#eff6ff' : 'transparent',
+                cursor: 'pointer',
+                borderRadius: '4px'
+              }}
+            >
+              {!singleSelect && (
+                <input
+                  type="checkbox"
+                  checked={selected.includes(opt)}
+                  onChange={() => toggleOption(opt)}
+                  style={{ accentColor: '#2563eb', width: '15px', height: '15px', cursor: 'pointer' }}
+                />
+              )}
               <span>{opt}</span>
             </label>
           ))}
@@ -348,9 +363,29 @@ function AddOrder() {
       autoInvite: false,
       otp: false,
       signUpVerification: false,
-      enrollmentFields: []
+      enrollmentFields: [],
+      connectForms: false,
+      connectedForms: [],
+      formRequirement: 'Required at Enrollment'
     }
   });
+
+  const [ehrFormsList, setEhrFormsList] = useState(() => getEhrForms());
+  useEffect(() => {
+    const syncForms = () => setEhrFormsList(getEhrForms());
+    window.addEventListener('ehr-forms-updated', syncForms);
+    window.addEventListener('storage', syncForms);
+    return () => {
+      window.removeEventListener('ehr-forms-updated', syncForms);
+      window.removeEventListener('storage', syncForms);
+    };
+  }, []);
+
+  const ehrFormOptions = useMemo(() => {
+    return ehrFormsList
+      .filter(f => !f.archived)
+      .map(f => `#${f.id} - ${f.title}`);
+  }, [ehrFormsList]);
 
   useEffect(() => {
     // Force scroll to top on mount
@@ -1262,58 +1297,6 @@ function AddOrder() {
             )}
           </div>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-          <button
-            type="button"
-            onClick={handleSaveAsDraft}
-            style={{
-              padding: '0.55rem 1.25rem',
-              background: '#fef3c7',
-              color: '#92400e',
-              border: '1px solid #fde68a',
-              borderRadius: '6px',
-              fontSize: '0.9rem',
-              fontWeight: '600',
-              cursor: 'pointer',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '6px',
-              boxShadow: '0 1px 2px rgba(245, 158, 11, 0.1)',
-              transition: 'all 0.15s ease'
-            }}
-            onMouseEnter={(e) => e.currentTarget.style.background = '#fde68a'}
-            onMouseLeave={(e) => e.currentTarget.style.background = '#fef3c7'}
-          >
-            <i className='bx bx-file-blank' style={{ fontSize: '1.1rem' }}></i>
-            Save As Draft
-          </button>
-
-          <button
-            type="button"
-            onClick={handleSaveDraftAndCreateSchedule}
-            title="Save draft order with billing details and jump directly to creating payment schedule"
-            style={{
-              padding: '0.55rem 1.25rem',
-              background: '#059669',
-              color: 'white',
-              border: '1px solid #047857',
-              borderRadius: '6px',
-              fontSize: '0.9rem',
-              fontWeight: '600',
-              cursor: 'pointer',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '6px',
-              boxShadow: '0 1px 2px rgba(5, 150, 105, 0.2)',
-              transition: 'all 0.15s ease'
-            }}
-            onMouseEnter={(e) => e.currentTarget.style.background = '#047857'}
-            onMouseLeave={(e) => e.currentTarget.style.background = '#059669'}
-          >
-            <i className='bx bx-calendar-plus' style={{ fontSize: '1.1rem' }}></i>
-            Save Draft & Create Schedule
-          </button>
-        </div>
       </div>
 
       {/* Plan & Schedule */}
@@ -2179,7 +2162,7 @@ function AddOrder() {
             <div>
               <h4 style={{ margin: '0 0 0.25rem 0', color: '#334155', fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
                 Enforce OTP verification
-                <Tooltip text="Require users to enter an OTP when logging into the dashboard." align="left" />
+                <Tooltip text="Shows a banner at the top to activate MFA." align="left" />
               </h4>
               <p style={{ margin: 0, color: '#64748b', fontSize: '0.8rem' }}>Require employees to verify via OTP before accessing the platform.</p>
             </div>
@@ -2210,104 +2193,45 @@ function AddOrder() {
             />
           </div>
 
-        </div>
-        )}
-      </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem', padding: '1rem', background: formData.access.connectForms ? '#f8fafc' : 'white', borderRadius: '8px', border: '1px solid #e2e8f0', marginTop: '0.25rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <div>
+                <h4 style={{ margin: '0 0 0.25rem 0', color: '#334155', fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                  Connect Forms
+                  <Tooltip text="Connect intake or consent forms from EHR Forms to this order." align="left" />
+                </h4>
+                <p style={{ margin: 0, color: '#64748b', fontSize: '0.8rem' }}>Attach forms from EHR Forms for employees to complete during onboarding or sessions.</p>
+              </div>
+              <ToggleSwitch checked={formData.access.connectForms} onChange={() => handleAccessToggle('connectForms')} />
+            </div>
 
-      {/* Expense Details Section */}
-      <div style={cardStyle}>
-        <div 
-          onClick={() => toggleSection('expenseDetails')}
-          style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: expandedSections.expenseDetails ? '1.5rem' : '0', cursor: 'pointer' }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', color: '#0f172a', fontWeight: '700', fontSize: '1rem' }}>
-            <div style={iconBoxStyle}><i className='bx bx-credit-card-front'></i></div>
-            <span>Expense Details</span>
+            {formData.access.connectForms && (
+              <div style={{ paddingTop: '0.75rem', borderTop: '1px solid #e2e8f0' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }}>
+                  <label style={{...labelStyle, marginBottom: 0, display: 'flex', alignItems: 'center', gap: '0.35rem'}}>
+                    Select Form
+                    <Tooltip text="The fields in this form will be used as filters in the dashboard." align="left" />
+                  </label>
+                  <a
+                    href="/ehr/forms"
+                    target="_blank"
+                    rel="noreferrer"
+                    style={{ fontSize: '0.75rem', color: '#2563eb', textDecoration: 'none', fontWeight: '600' }}
+                  >
+                    Open EHR Forms ↗
+                  </a>
+                </div>
+                <SearchableMultiSelect
+                  options={ehrFormOptions}
+                  value={formData.access.connectedForm || ''}
+                  onChange={(val) => setFormData({...formData, access: {...formData.access, connectedForm: val}})}
+                  placeholder="Search and select a form..."
+                  singleSelect
+                />
+              </div>
+            )}
           </div>
-          <i className={`bx bx-chevron-${expandedSections.expenseDetails ? 'up' : 'down'}`} style={{ fontSize: '1.5rem', color: '#94a3b8' }}></i>
-        </div>
-        
-        {expandedSections.expenseDetails && (
-        <div style={{ marginTop: '0.5rem' }}>
-          {orderExpenses.length === 0 ? (
-            <div style={{ border: '1px solid #e2e8f0', borderRadius: '8px', padding: '3rem 1rem', textAlign: 'center', color: '#0f172a', fontWeight: '500', fontSize: '0.9rem' }}>
-              <p style={{ margin: 0 }}>No expenses available.</p>
-            </div>
-          ) : (
-            <div style={{ border: '1px solid #e2e8f0', borderRadius: '8px', overflow: 'hidden' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.85rem' }}>
-                <thead style={{ background: '#f8fafc' }}>
-                  <tr>
-                    <th style={{ padding: '0.75rem 1rem', borderBottom: '1px solid #e2e8f0', color: '#64748b', fontWeight: '600', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Expense Type</th>
-                    <th style={{ padding: '0.75rem 1rem', borderBottom: '1px solid #e2e8f0', color: '#64748b', fontWeight: '600', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Details</th>
-                    <th style={{ padding: '0.75rem 1rem', borderBottom: '1px solid #e2e8f0', color: '#64748b', fontWeight: '600', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Amount (USD)</th>
-                    <th style={{ padding: '0.75rem 1rem', borderBottom: '1px solid #e2e8f0', color: '#64748b', fontWeight: '600', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Status</th>
-                    <th style={{ padding: '0.75rem 1rem', borderBottom: '1px solid #e2e8f0', color: '#64748b', fontWeight: '600', textTransform: 'uppercase', letterSpacing: '0.05em', textAlign: 'right' }}>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {orderExpenses.map((exp, index) => (
-                    <tr key={exp.id} style={{ borderBottom: index === orderExpenses.length - 1 ? 'none' : '1px solid #e2e8f0', background: 'white' }}>
-                      <td style={{ padding: '0.75rem 1rem', color: '#334155', fontWeight: '500' }}>{exp.expenseType}</td>
-                      <td style={{ padding: '0.75rem 1rem', color: '#64748b', maxWidth: '200px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={exp.details}>{exp.details || '-'}</td>
-                      <td style={{ padding: '0.75rem 1rem', color: '#0f172a', fontWeight: '600' }}>{formatCurrency(exp.amount)}</td>
-                      <td style={{ padding: '0.75rem 1rem' }}>{getStatusBadge(exp.status)}</td>
-                      <td style={{ padding: '0.75rem 1rem', textAlign: 'right', display: 'flex', gap: '0.25rem', justifyContent: 'flex-end', alignItems: 'center' }}>
-                        <button 
-                          onClick={() => setViewingExpense(exp)}
-                          style={{ padding: '0.35rem', background: 'transparent', border: 'none', cursor: 'pointer', color: '#3b82f6', fontSize: '1.2rem', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
-                          title="View Details"
-                        >
-                          <i className='bx bx-show'></i>
-                        </button>
-                        {exp.status === 'Approved' && (
-                          <>
-                            <button 
-                              onClick={() => handleSettleExpense(exp.id)}
-                              style={{ padding: '0.35rem', background: 'transparent', border: 'none', cursor: 'pointer', color: '#10b981', fontSize: '1.2rem', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
-                              title="Settle Expense"
-                            >
-                              <i className='bx bx-check-double'></i>
-                            </button>
-                            <button 
-                              onClick={() => setRevokingExpenseId(exp.id)}
-                              style={{ padding: '0.35rem', background: 'transparent', border: 'none', cursor: 'pointer', color: '#f59e0b', fontSize: '1.2rem', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', marginLeft: '0.25rem' }}
-                              title="Revoke Expense"
-                            >
-                              <i className='bx bx-undo'></i>
-                            </button>
-                          </>
-                        )}
-                        {(exp.status === 'Rejected' || exp.status === 'Revoked') && (
-                          <button 
-                            onClick={() => {
-                              setEditExpenseData(exp);
-                              setIsAddExpenseModalOpen(true);
-                            }}
-                            style={{ padding: '0.35rem', background: 'transparent', border: 'none', cursor: 'pointer', color: '#3b82f6', fontSize: '1.2rem', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', marginLeft: '0.25rem' }}
-                            title="Edit & Resubmit"
-                          >
-                            <i className='bx bx-edit'></i>
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-          <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '1rem' }}>
-            <button 
-              onClick={() => {
-                setEditExpenseData(null);
-                setIsAddExpenseModalOpen(true);
-              }}
-              style={{ padding: '0.5rem 1.25rem', background: '#6366f1', color: 'white', border: 'none', borderRadius: '6px', fontSize: '0.9rem', fontWeight: '600', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.5rem', boxShadow: '0 1px 2px rgba(99, 102, 241, 0.2)' }}
-            >
-              Add Expense
-            </button>
-          </div>
+
         </div>
         )}
       </div>
@@ -2335,57 +2259,6 @@ function AddOrder() {
             Cancel
           </button>
 
-          <button
-            type="button"
-            onClick={handleSaveAsDraft}
-            style={{
-              padding: '0.6rem 1.35rem',
-              background: '#fef3c7',
-              color: '#92400e',
-              border: '1px solid #fde68a',
-              borderRadius: '6px',
-              fontSize: '0.95rem',
-              fontWeight: '600',
-              cursor: 'pointer',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '6px',
-              boxShadow: '0 1px 2px rgba(245, 158, 11, 0.1)',
-              transition: 'all 0.15s ease'
-            }}
-            onMouseEnter={(e) => e.currentTarget.style.background = '#fde68a'}
-            onMouseLeave={(e) => e.currentTarget.style.background = '#fef3c7'}
-          >
-            <i className='bx bx-file-blank' style={{ fontSize: '1.1rem' }}></i>
-            Save As Draft
-          </button>
-
-          <button
-            type="button"
-            onClick={handleSaveDraftAndCreateSchedule}
-            title="Save draft order with billing details and immediately generate payment schedule"
-            style={{
-              padding: '0.6rem 1.35rem',
-              background: '#059669',
-              color: 'white',
-              border: '1px solid #047857',
-              borderRadius: '6px',
-              fontSize: '0.95rem',
-              fontWeight: '600',
-              cursor: 'pointer',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '6px',
-              boxShadow: '0 1px 2px rgba(5, 150, 105, 0.2)',
-              transition: 'all 0.15s ease'
-            }}
-            onMouseEnter={(e) => e.currentTarget.style.background = '#047857'}
-            onMouseLeave={(e) => e.currentTarget.style.background = '#059669'}
-          >
-            <i className='bx bx-calendar-plus' style={{ fontSize: '1.1rem' }}></i>
-            Save Draft & Create Schedule
-          </button>
-
           <button 
             type="button"
             title={isCreateDisabled ? `Pending: ${pendingFields.join(', ')}` : ''}
@@ -2405,6 +2278,31 @@ function AddOrder() {
             }}
           >
             {isEditMode ? (formData.status === 'Draft' ? 'Publish Order' : 'Save Changes') : 'Create Order'}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setEditExpenseData(null);
+              setIsAddExpenseModalOpen(true);
+            }}
+            style={{
+              padding: '0.6rem 1.25rem',
+              background: '#6366f1',
+              color: 'white',
+              border: 'none',
+              borderRadius: '6px',
+              fontSize: '0.95rem',
+              fontWeight: '600',
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+              boxShadow: '0 1px 2px rgba(99, 102, 241, 0.2)',
+              transition: 'all 0.15s ease'
+            }}
+          >
+            + Expenses{orderExpenses.length > 0 ? ` (${orderExpenses.length})` : ''}
           </button>
         </div>
       </div>

@@ -29,6 +29,7 @@ import SensitiveCases from './pages/SensitiveCases';
 import ManagerReferralPage from './pages/ManagerReferralPage';
 import SessionFeedback from './pages/SessionFeedback';
 import NotificationsPage from './pages/NotificationsPage';
+import EhrForms from './pages/EhrForms';
 
 function App() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
@@ -155,7 +156,7 @@ function App() {
 
   return (
     <div className="layout">
-      {!isStandaloneClientView && (
+      {(!isStandaloneClientView || location.pathname === '/ehr/forms') && (
         <Sidebar isOpen={isSidebarOpen} onClose={() => setIsSidebarOpen(false)} />
       )}
       
@@ -361,6 +362,7 @@ function App() {
         <Route path="/refer/*" element={<ModuleSummaryPage defaultModule="Refer & Earn" />} />
         <Route path="/pathway/*" element={<ModuleSummaryPage defaultModule="Pathway" />} />
         <Route path="/ai-prompts/*" element={<ModuleSummaryPage defaultModule="Mantra AI Prompts" />} />
+        <Route path="/ehr/forms" element={<EhrForms onOpenSidebar={() => setIsSidebarOpen(true)} />} />
         <Route path="/ehr/*" element={<ModuleSummaryPage defaultModule="EHR" />} />
         <Route path="/ai-analytics/*" element={<ModuleSummaryPage defaultModule="AI Analytics" />} />
         <Route path="/listing/*" element={<ModuleSummaryPage defaultModule="Listing" />} />

@@ -1,4 +1,5 @@
 import React, { createContext, useState, useContext, useEffect } from 'react';
+import { ensureDemoEntries } from '../utils/demoSeedService';
 
 export const GlobalContext = createContext();
 
@@ -13,6 +14,8 @@ const defaultExpenses = [];
 const defaultClients = [];
 
 export function GlobalProvider({ children }) {
+  ensureDemoEntries();
+
   const [events, setEvents] = useState(() => {
     const saved = localStorage.getItem('cs-admin-events');
     return saved ? JSON.parse(saved) : defaultEvents;
