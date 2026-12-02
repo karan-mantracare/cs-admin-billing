@@ -2193,43 +2193,31 @@ function AddOrder() {
             />
           </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem', padding: '1rem', background: formData.access.connectForms ? '#f8fafc' : 'white', borderRadius: '8px', border: '1px solid #e2e8f0', marginTop: '0.25rem' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <div>
-                <h4 style={{ margin: '0 0 0.25rem 0', color: '#334155', fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                  Connect Forms
-                  <Tooltip text="Connect intake or consent forms from EHR Forms to this order." align="left" />
-                </h4>
-                <p style={{ margin: 0, color: '#64748b', fontSize: '0.8rem' }}>Attach forms from EHR Forms for employees to complete during onboarding or sessions.</p>
-              </div>
-              <ToggleSwitch checked={formData.access.connectForms} onChange={() => handleAccessToggle('connectForms')} />
+          <div style={{ marginTop: '0.25rem' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }}>
+              <label style={{...labelStyle, marginBottom: 0, display: 'flex', alignItems: 'center', gap: '0.35rem'}}>
+                Connect Form
+                <Tooltip text="Shown on signup; its fields act as dashboard filters." align="left" />
+              </label>
+              <a
+                href="/ehr/forms"
+                target="_blank"
+                rel="noreferrer"
+                style={{ fontSize: '0.75rem', color: '#2563eb', textDecoration: 'none', fontWeight: '600' }}
+              >
+                Open EHR Forms ↗
+              </a>
             </div>
-
-            {formData.access.connectForms && (
-              <div style={{ paddingTop: '0.75rem', borderTop: '1px solid #e2e8f0' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }}>
-                  <label style={{...labelStyle, marginBottom: 0, display: 'flex', alignItems: 'center', gap: '0.35rem'}}>
-                    Select Form
-                    <Tooltip text="The fields in this form will be used as filters in the dashboard." align="left" />
-                  </label>
-                  <a
-                    href="/ehr/forms"
-                    target="_blank"
-                    rel="noreferrer"
-                    style={{ fontSize: '0.75rem', color: '#2563eb', textDecoration: 'none', fontWeight: '600' }}
-                  >
-                    Open EHR Forms ↗
-                  </a>
-                </div>
-                <SearchableMultiSelect
-                  options={ehrFormOptions}
-                  value={formData.access.connectedForm || ''}
-                  onChange={(val) => setFormData({...formData, access: {...formData.access, connectedForm: val}})}
-                  placeholder="Search and select a form..."
-                  singleSelect
-                />
-              </div>
-            )}
+            <SearchableMultiSelect
+              options={ehrFormOptions}
+              value={formData.access.connectedForm || ''}
+              onChange={(val) => setFormData({...formData, access: {...formData.access, connectedForm: val, connectForms: Boolean(val)}})}
+              placeholder="Select a form..."
+              singleSelect
+            />
+            <p style={{ margin: '0.35rem 0 0 0', fontSize: '0.75rem', color: '#94a3b8' }}>
+              To manage or create forms, visit EHR Forms and set the category to <strong>CORPORATE</strong>.
+            </p>
           </div>
 
         </div>

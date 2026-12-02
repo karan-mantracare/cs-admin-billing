@@ -272,6 +272,7 @@ function EhrForms({ onOpenSidebar }) {
               <option value="All Forms">All Forms</option>
               <option value="CUSTOM">CUSTOM</option>
               <option value="SESSION NOTE">SESSION NOTE</option>
+              <option value="CORPORATE">CORPORATE</option>
             </select>
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
@@ -601,6 +602,7 @@ function EhrForms({ onOpenSidebar }) {
                   <select value={formDraft.type} onChange={(e) => setFormDraft({ ...formDraft, type: e.target.value })} style={{ ...filterInputStyle, width: '100%' }}>
                     <option value="CUSTOM">CUSTOM</option>
                     <option value="SESSION NOTE">SESSION NOTE</option>
+                    <option value="CORPORATE">CORPORATE</option>
                   </select>
                 </div>
                 <div>
